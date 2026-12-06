@@ -19,6 +19,11 @@ function shanghaiMinutes(date) {
   return hour * 60 + minute
 }
 
+export function isQuietHours(now = Date.now()) {
+  const minutes = shanghaiMinutes(new Date(now))
+  return minutes >= 4 * 60 && minutes < 12 * 60
+}
+
 function segmentFor(minutes) {
   return SEGMENTS.find((segment) => {
     const start = segment.start * 60

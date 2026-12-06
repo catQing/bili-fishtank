@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { driftMood, applyMoodImpact } from '../src/engine/mood.js'
-import { planWake } from '../src/engine/night-plan.js'
+import { planWake, isQuietHours } from '../src/engine/night-plan.js'
 
 const MOOD = {
   valence: 0,
@@ -45,6 +45,13 @@ test('event sentiment moves mood without mutating the old mood', () => {
   assert.ok(hostile.irritation > mood.irritation)
   assert.equal(mood.valence, 0)
   for (const value of Object.values(hostile)) assert.ok(value >= -1 && value <= 1)
+})
+
+test('quiet hours cover 04:00-12:00 Shanghai time', () => {
+  assert.equal(isQuietHours(at('2026-12-06T03:59:00+08:00')), false)
+  assert.equal(isQuietHours(at('2026-12-06T06:00:00+08:00')), true)
+  assert.equal(isQuietHours(at('2026-12-06T11:59:00+08:00')), true)
+  assert.equal(isQuietHours(at('2026-12-06T12:00:00+08:00')), false)
 })
 
 test('night plan is done outside 20:00-04:00 Shanghai time', () => {

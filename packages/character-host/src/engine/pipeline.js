@@ -6,6 +6,7 @@ import { composeReplyPrompt } from './prompt.js'
 import { parseReplyDecision } from './reply-contract.js'
 import { recallMemories } from '../memory/notes.js'
 import { driftMood, applyMoodImpact } from './mood.js'
+import { isQuietHours } from './night-plan.js'
 
 function jsonSlice(text) {
   const start = text.indexOf('{')
@@ -95,6 +96,13 @@ export async function processInbox({
 
     const muted = profile.ignoreUntil !== null && profile.ignoreUntil > now
     if (classification.shouldReply === 'no' || classification.boundary === 'harassment' || classification.boundary === 'sexual' || muted) {
+      remember(event.eventId)
+      processed += 1
+      persist?.(state)
+      continue
+    }
+
+    if (classification.intent !== 'owner' && isQuietHours(now)) {
       remember(event.eventId)
       processed += 1
       persist?.(state)

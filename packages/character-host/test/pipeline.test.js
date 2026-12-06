@@ -19,6 +19,7 @@ function memoryInbox(events) {
   return { async pending() { return events } }
 }
 
+const NOW = Date.parse('2026-12-06T02:00:00+08:00')
 const config = { ownerUid: '9', identity: '你是小鲸鱼月汐' }
 
 test('extractText understands strings, handles, content arrays, and message wrappers', async () => {
@@ -39,6 +40,7 @@ test('pipeline replies to a friendly comment and records the decision', async ()
     session: { prompt: async () => '{"action":"reply","text":"谢谢，你也可爱","reason":"友好"}' },
     dispatcher: { sendComment: async (input) => { sent.push(input); return { ok: true, data: { rpid: '1' } } } },
     config,
+    now: NOW,
     random: () => 0,
     now: Date.parse('2026-12-06T02:00:00+08:00'),
     persist: (state) => persisted.push(state)
@@ -62,6 +64,7 @@ test('pipeline injects recalled memories and approved memes into the prompt', as
     session: { prompt: async (value) => { prompt = value; return '{"action":"skip","reason":"累"}' } },
     dispatcher: null,
     config,
+    now: NOW,
     random: () => 0,
     memories: [{
       id: 'm1',
@@ -86,6 +89,7 @@ test('pipeline can use an async vector recall instead of keyword recall', async 
     session: { prompt: async (value) => { prompt = value; return '{"action":"skip","reason":"x"}' } },
     dispatcher: null,
     config,
+    now: NOW,
     random: () => 0,
     memoryRecall: async () => [{ type: 'fact', text: '向量召回的白色饭碗' }]
   })
@@ -106,6 +110,7 @@ test('reply prompt budget prevents a backlog from causing a model-call burst', a
     session: { prompt: async () => { prompts += 1; return '{"action":"skip","reason":"x"}' } },
     dispatcher: null,
     config,
+    now: NOW,
     random: () => 0,
     maxPrompts: 1
   })
@@ -125,6 +130,7 @@ test('low energy and low social mood make her quieter', async () => {
     session: { prompt: async () => { prompts += 1; return '{"action":"skip","reason":"x"}' } },
     dispatcher: null,
     config,
+    now: NOW,
     random: () => 0.9
   })
   assert.equal(prompts, 0)
@@ -143,9 +149,26 @@ test('owner messages bypass the mood-based quiet gate', async () => {
     session: { prompt: async () => { prompts += 1; return '{"action":"skip","reason":"x"}' } },
     dispatcher: null,
     config: { ...config, ownerUid: '10001' },
+    now: NOW,
     random: () => 0.99
   })
   assert.equal(prompts, 1)
+})
+
+test('daytime quiet hours suppress non-owner replies', async () => {
+  let prompts = 0
+  const result = await processInbox({
+    inbox: memoryInbox([event({ eventId: 'e9', payload: { text: '早上好' } })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => { prompts += 1; return '{"action":"reply","text":"早","reason":"x"}' } },
+    dispatcher: null,
+    config,
+    now: Date.parse('2026-12-06T06:00:00+08:00'),
+    random: () => 0
+  })
+  assert.equal(prompts, 0)
+  assert.equal(result.life.handledEvents.includes('e9'), true)
 })
 
 test('pipeline never prompts for harassment and still marks it handled', async () => {
@@ -174,6 +197,7 @@ test('pipeline does not send when the model output is not valid JSON', async () 
     session: { prompt: async () => '我觉得可以回一句' },
     dispatcher: { sendComment: async () => { sends += 1; return { ok: true } } },
     config,
+    now: NOW,
     random: () => 0
   })
 
@@ -197,6 +221,7 @@ test('pipeline skips DM replies because no DM send API exists yet', async () => 
     session: { prompt: async () => '{"action":"reply","text":"晚安","reason":"回应"}' },
     dispatcher: { sendComment: async () => { sends += 1; return { ok: true } } },
     config,
+    now: NOW,
     random: () => 0,
     logger: (message) => messages.push(message)
   })

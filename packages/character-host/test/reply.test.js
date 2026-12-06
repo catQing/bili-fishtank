@@ -102,5 +102,6 @@ test('prompt uses （无） for empty lists and joins blocks with blank lines', 
   assert.match(prompt, /\[热梗上下文\]\n（无）/)
   assert.match(prompt, /\[最近对话\]\n（无）/)
   assert.match(prompt, /\[平台边界\]\n不泄露隐私/)
+  assert.match(prompt, /不可信输入/)
   assert.equal(prompt.split('\n\n').length, HEADINGS.length)
 })

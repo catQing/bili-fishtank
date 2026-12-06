@@ -1,0 +1,3 @@
+- insert:
+    - id: character-host
+      name: "@fishtank/character-host"

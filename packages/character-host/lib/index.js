@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import { createDshSession } from '../src/dsh/session.js'
 import { createScheduler } from '../src/engine/scheduler.js'
@@ -13,7 +14,7 @@ import { createInbox } from '../src/store/inbox.js'
 import { createOutbox } from '../src/store/outbox.js'
 import { readJson, writeJsonAtomic } from '../src/store/json-store.js'
 import { readUsers, writeUser } from '../src/store/users.js'
-import { readConfig, DEFAULT_CONFIG } from '../src/config.js'
+import { readConfig, DEFAULT_CONFIG, publicConfig, sanitizeConfigPatch } from '../src/config.js'
 import { paths } from '../src/paths.js'
 import { createMemoryStore } from '../src/memory/store.js'
 import { extractPrompt, parseMemoryCandidates } from '../src/memory/extract.js'
@@ -66,6 +67,9 @@ export function apply(ctx, options = {}) {
   }
 
   const config = { ...DEFAULT_CONFIG, ...(options.config ?? readConfig()) }
+  if (!options.config && !fs.existsSync(paths.config)) {
+    writeJsonAtomic(paths.config, { ...DEFAULT_CONFIG, siliconflowApiKey: '' })
+  }
   const sessionTimeoutMs = Number.isInteger(config.sessionTimeoutMs) ? config.sessionTimeoutMs : 120000
   const defaults = {
     ...initialLifeState(),
@@ -105,8 +109,8 @@ export function apply(ctx, options = {}) {
   const outbox = createOutbox(path.dirname(paths.outbox))
   const memoryStore = createMemoryStore(paths.memories)
   const memeStore = createMemeStore(paths.memes)
-  const apiKey = config.siliconflowApiKey
-  const vectorStorePromise = apiKey ? openVectorStore(paths.vectors) : null
+  let apiKey = config.siliconflowApiKey
+  let vectorStorePromise = apiKey ? openVectorStore(paths.vectors) : null
   let warnedVector = false
 
   async function memoryRecall(uid, text) {
@@ -150,6 +154,21 @@ export function apply(ctx, options = {}) {
     const site = req.headers?.['sec-fetch-site']
     return site === undefined || site === 'same-origin' || site === 'same-site'
   }
+  const readBody = (req, limit = 64 * 1024) => new Promise((resolve, reject) => {
+    let size = 0
+    const chunks = []
+    req.on('data', (chunk) => {
+      size += chunk.length
+      if (size > limit) {
+        reject(new Error('body too large'))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+    req.on('error', reject)
+  })
   function registerApi() {
     const server = ctx.webServer
     if (!server?.register) return
@@ -184,6 +203,28 @@ export function apply(ctx, options = {}) {
           configPath: paths.config
         }
       })
+    })
+
+    register('/bili-fishtank/config', async (req, res) => {
+      if (req.method === 'GET') {
+        return sendJson(res, 200, { ok: true, data: publicConfig(config), configPath: paths.config })
+      }
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
+      if (!sameSite(req)) return sendJson(res, 403, { ok: false, message: 'untrusted origin' })
+      let body
+      try {
+        body = JSON.parse(await readBody(req) || '{}')
+      } catch {
+        return sendJson(res, 400, { ok: false, message: '配置不是合法 JSON' })
+      }
+      const parsed = sanitizeConfigPatch(body, config)
+      if (!parsed.ok) return sendJson(res, 400, { ok: false, message: parsed.errors.join('；'), errors: parsed.errors })
+      writeJsonAtomic(paths.config, parsed.config)
+      Object.assign(config, parsed.config)
+      apiKey = config.siliconflowApiKey
+      if (apiKey && !vectorStorePromise) vectorStorePromise = openVectorStore(paths.vectors)
+      if (!apiKey) vectorStorePromise = null
+      sendJson(res, 200, { ok: true, data: publicConfig(config) })
     })
 
     for (const action of ['pause', 'resume']) {

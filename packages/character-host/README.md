@@ -25,7 +25,7 @@
 
 ## 配置
 
-默认目录：`~/.dsh/whale-bili/`（可用 `FISHTANK_HOME` 覆盖）。
+默认目录：`~/.dsh/whale-bili/`（可用 `FISHTANK_HOME` 覆盖）。首次启动会自动写出一份默认 `config.json`，也可以在 DSH 设置页的“小鲸鱼月汐 → 配置”里直接编辑。
 
 ```bash
 mkdir -p ~/.dsh/whale-bili

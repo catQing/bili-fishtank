@@ -28,5 +28,6 @@
   "autonomousReplyGapMs": 1800000,
   "dmReplyEnabled": true,
   "dmReplyDailyMax": 10,
-  "logEnabled": false
+  "logEnabled": false,
+  "dmPushEnabled": false
 }

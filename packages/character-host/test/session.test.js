@@ -40,6 +40,22 @@ test('DSH adapter prompts the single character session', async () => {
   assert.equal(seenSignal, signal)
 })
 
+test('DSH adapter supports the SessionFace prompt(content, mode, signal) shape', async () => {
+  let seen
+  const controller = {
+    async prompt(content, mode, signal) {
+      seen = { content, mode, signal }
+      return { ok: true }
+    }
+  }
+  const session = createDshSession({ controller, sessionId: 'her' })
+  const signal = AbortSignal.timeout(1000)
+  await session.prompt('hello', signal)
+  assert.deepEqual(seen.content, [{ type: 'text', text: 'hello' }])
+  assert.equal(seen.mode, 'queue')
+  assert.equal(seen.signal, signal)
+})
+
 test('DSH adapter retries with an options.signal shape', async () => {
   const calls = []
   const controller = {

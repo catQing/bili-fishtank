@@ -26,6 +26,13 @@ export function createDshSession({ controller, sessionId = 'her', onSessionId } 
 
   async function send(text, signal) {
     const apiSignal = signalForApi(signal)
+    const content = [{ type: 'text', text }]
+    // DSH exposes two prompt shapes in the wild:
+    //   SessionFace: prompt(content, mode, signal, requestId)
+    //   Host service: prompt(request, signal) with request.sessionId/content/mode
+    if (controller.prompt.length >= 3) {
+      return controller.prompt(content, 'queue', apiSignal)
+    }
     try {
       return await controller.prompt(inputFor(text, signal), apiSignal)
     } catch (error) {

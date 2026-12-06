@@ -1,6 +1,6 @@
 {
   "name": "@fishtank/character-host",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -10,6 +10,9 @@
     "character-host": "bin/character.mjs"
   },
   "dependencies": {
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.3",
+    "https-proxy-agent": "^7.0.6",
+    "proxy-from-env": "^1.1.0"
   }
 }

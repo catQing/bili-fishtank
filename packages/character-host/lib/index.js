@@ -35,7 +35,8 @@ import { memeContext } from '../src/meme/inject.js'
 import { createUpdateChecker } from '../src/engine/update-check.js'
 import { installUpdate } from '../src/engine/self-update.js'
 import { pickVideo, parseInterests } from '../src/engine/interest.js'
-import { createQr, pollQr, authStatus } from '../src/dsh/qr-login.js'
+import { createQr, pollQr, authStatus, readCredentials } from '../src/dsh/qr-login.js'
+import { createDmPush } from '../src/dsh/dm-push.js'
 
 function cliReaders(runBili) {
   return {
@@ -86,6 +87,13 @@ export function apply(ctx, options = {}) {
     consoleLog(message)
   }
   allLog.info('[character-host] plugin applied', { version: options.version ?? 'unknown' })
+  try {
+    allLog.info('[character-host] sessionController shape', {
+      constructor: ctx.sessionController?.constructor?.name ?? null,
+      sessionId: ctx.sessionController?.sessionId ?? null,
+      promptLength: ctx.sessionController?.prompt?.length ?? null
+    })
+  } catch {}
   if (!options.config && !fs.existsSync(paths.config)) {
     writeJsonAtomic(paths.config, { ...DEFAULT_CONFIG, siliconflowApiKey: '' })
   }
@@ -239,7 +247,9 @@ export function apply(ctx, options = {}) {
           configPath: paths.config,
           personaPath,
           logPath: paths.log,
-          logEnabled: allLog.enabled
+          logEnabled: allLog.enabled,
+          dmPushEnabled: config.dmPushEnabled === true,
+          dmPush: pushStatus
         }
       })
     })
@@ -326,6 +336,8 @@ export function apply(ctx, options = {}) {
       Object.assign(config, parsed.config)
       allLog.setEnabled(config.logEnabled)
       allLog.info('[character-host] config updated', { fields: Object.keys(body) })
+      if (config.dmPushEnabled === true) startDmPush(selfUid || String(config.selfUid || ''))
+      else void stopDmPush()
       apiKey = config.siliconflowApiKey
       if (apiKey && !vectorStorePromise) vectorStorePromise = openVectorStore(paths.vectors)
       if (!apiKey) vectorStorePromise = null
@@ -581,17 +593,90 @@ export function apply(ctx, options = {}) {
     writeJsonAtomic(paths.life, life)
   }
 
-  const ingestScheduler = createScheduler({
-    tickMs: config.ingestMs,
-    onTick: async (now) => {
-      if (!readers || refreshPause()) return
-      await maybeBrowse(now)
+  let ingestRunning = false
+  let ingestQueued = false
+  let dmPush = null
+  let pushStatus = { transport: 'websocket', phase: 'disabled' }
+  let pushTimer = null
+
+  function queueIngest(trigger) {
+    if (pushTimer !== null) return
+    pushTimer = setTimeout(() => {
+      pushTimer = null
+      ingestOnce(trigger).catch((error) => logger('[character-host] push ingest failed', { error: String(error?.message ?? error) }))
+    }, 300)
+  }
+
+  function startDmPush(uid) {
+    if (dmPush || config.dmPushEnabled !== true || !uid) return
+    if (!config.ownerUid) {
+      logger('[character-host] 私信长连接未启动：缺少 ownerUid')
+      return
+    }
+    const cred = readCredentials()
+    if (!cred?.sessdata || !cred?.bili_jct) {
+      logger('[character-host] 私信长连接未启动：缺少登录凭据')
+      return
+    }
+    const cookie = [
+      `SESSDATA=${cred.sessdata}`,
+      `bili_jct=${cred.bili_jct}`,
+      cred.buvid3 ? `buvid3=${cred.buvid3}` : '',
+      `DedeUserID=${uid}`
+    ].filter(Boolean).join('; ')
+    try {
+      dmPush = createDmPush({
+        cookie,
+        selfUid: uid,
+        ownerUid: String(config.ownerUid),
+        onNotify: () => queueIngest('push-notification'),
+        onReady: () => {
+          logger('[character-host] 私信长连接已就绪')
+          queueIngest('connection-sync')
+        },
+        onStatus: (status) => {
+          pushStatus = status
+          if (status.phase === 'blocked' || status.phase === 'reconnecting') {
+            logger('[character-host] 私信长连接状态', status)
+          }
+        },
+        logger
+      })
+      dmPush.start()
+    } catch (error) {
+      dmPush = null
+      pushStatus = { transport: 'websocket', phase: 'blocked', lastError: String(error?.message ?? error) }
+      logger('[character-host] 私信长连接启动失败', { error: String(error?.message ?? error) })
+    }
+  }
+
+  async function stopDmPush() {
+    if (pushTimer !== null) {
+      clearTimeout(pushTimer)
+      pushTimer = null
+    }
+    const current = dmPush
+    dmPush = null
+    if (current) await current.stop()
+    pushStatus = { transport: 'websocket', phase: 'disabled' }
+  }
+
+  async function ingestOnce(trigger = 'timer') {
+    if (!readers || refreshPause()) return
+    if (ingestRunning) {
+      ingestQueued = true
+      return
+    }
+    ingestRunning = true
+    try {
+      await maybeBrowse(Date.now())
       const uid = await resolveSelfUid()
       if (!uid) {
         if (!warnedSelf) logger('[character-host] 无法确定 selfUid，事件轮询暂停')
         warnedSelf = true
         return
       }
+      if (config.dmPushEnabled === true) startDmPush(uid)
       const polled = await pollInbox({
         config,
         inbox,
@@ -601,7 +686,7 @@ export function apply(ctx, options = {}) {
         readMessages: readers.readMessages,
         logger
       })
-      logger('[character-host] poll', polled)
+      logger('[character-host] poll', { trigger, ...polled })
 
       const [memories, memes] = await Promise.all([memoryStore.list(), memeStore.list()])
       const result = await processInbox({
@@ -620,12 +705,24 @@ export function apply(ctx, options = {}) {
       })
       life = result.life
       users = result.users
-      await maybeExtractMemory(now)
-      await maybeForget(now)
-      await maybeWriteDiary(now)
-      await maybeLearnMemes(now)
-      await maybeRefineInterests(now)
+      logger('[character-host] pipeline', { trigger, processed: result.processed, replies: result.replies, users: Object.keys(users).length })
+      await maybeExtractMemory(Date.now())
+      await maybeForget(Date.now())
+      await maybeWriteDiary(Date.now())
+      await maybeLearnMemes(Date.now())
+      await maybeRefineInterests(Date.now())
+    } finally {
+      ingestRunning = false
+      if (ingestQueued) {
+        ingestQueued = false
+        queueIngest('queued')
+      }
     }
+  }
+
+  const ingestScheduler = createScheduler({
+    tickMs: config.ingestMs,
+    onTick: () => ingestOnce('timer')
   })
 
   const proactiveScheduler = createScheduler({
@@ -688,6 +785,7 @@ export function apply(ctx, options = {}) {
   ctx.effect?.(() => () => {
     ingestScheduler.stop()
     proactiveScheduler.stop()
+    void stopDmPush()
     for (const dispose of apiDisposers) dispose()
   })
   ctx.provide?.('characterHost', { session, ingestScheduler, proactiveScheduler, config })

@@ -22,15 +22,31 @@ test('declares the CLI boolean flags', () => {
   )
 })
 
-test('boolean flags do not consume a following positional', () => {
+test('boolean flags consume a literal true/false following token', () => {
   for (const flag of BOOLEAN_FLAGS) {
-    const before = parseArgs(['comments', `--${flag}`, 'BV1xx411c7mD'])
-    assert.equal(before.flags[flag], true)
-    assert.deepEqual(before.positional, ['BV1xx411c7mD'])
+    const truthy = parseArgs(['comments', `--${flag}`, 'true', 'BV1xx411c7mD'])
+    assert.equal(truthy.flags[flag], true)
+    assert.deepEqual(truthy.positional, ['BV1xx411c7mD'])
+
+    const falsy = parseArgs(['comments', `--${flag}`, 'false', 'BV1xx411c7mD'])
+    assert.equal(falsy.flags[flag], false)
+    assert.deepEqual(falsy.positional, ['BV1xx411c7mD'])
 
     const after = parseArgs(['comments', 'BV1xx411c7mD', `--${flag}`])
     assert.equal(after.flags[flag], true)
     assert.deepEqual(after.positional, ['BV1xx411c7mD'])
+  }
+})
+
+test('boolean flags reject other following tokens with BAD_ARGUMENTS', () => {
+  for (const flag of BOOLEAN_FLAGS) {
+    for (const value of ['1', 'yes', 'TRUE', 'BV1xx411c7mD']) {
+      assert.throws(
+        () => parseArgs(['comments', `--${flag}`, value]),
+        (error) => error.code === 'BAD_ARGUMENTS',
+        `expected BAD_ARGUMENTS for --${flag} ${value}`
+      )
+    }
   }
 })
 
@@ -41,7 +57,7 @@ test('treats a trailing boolean flag as true', () => {
 })
 
 test('supports --key=value alongside positional args', () => {
-  const parsed = parseArgs(['comments', '--sort=hot', '--ps=30', '--json', 'BV1xx411c7mD'])
+  const parsed = parseArgs(['comments', '--sort=hot', '--ps=30', '--json=true', 'BV1xx411c7mD'])
   assert.equal(parsed.flags.sort, 'hot')
   assert.equal(parsed.flags.ps, '30')
   assert.equal(parsed.flags.json, true)
@@ -82,7 +98,7 @@ test('keeps positional args after a flag/value pair', () => {
 })
 
 test('a value flag followed by another flag stays true', () => {
-  const parsed = parseArgs(['comments', '--sort', '--json', 'BV1xx411c7mD'])
+  const parsed = parseArgs(['comments', 'BV1xx411c7mD', '--sort', '--json'])
   assert.equal(parsed.flags.sort, true)
   assert.equal(parsed.flags.json, true)
   assert.deepEqual(parsed.positional, ['BV1xx411c7mD'])

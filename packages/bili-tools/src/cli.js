@@ -31,6 +31,8 @@ const USAGE = [
   '通用选项:',
   '  --cookie-file <path>            凭据文件路径',
   '  --json                          以 JSON 输出（默认即 JSON）',
+  '  --flag[=true|false]             布尔选项；也支持 --flag true|false',
+  '  --help                          显示帮助',
   ''
 ].join('\n')
 

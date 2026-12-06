@@ -1,6 +1,6 @@
 import { BiliError } from '@fishtank/shared'
 
-// 布尔 flag 永远不消费后面的 token，避免 `--json BV...` 把 BV 号当成 flag 值。
+// 布尔 flag 可消费后面的字面量 true/false；其余后随 token 报错，避免歧义。
 export const BOOLEAN_FLAGS = new Set([
   'json',
   'dry',
@@ -44,7 +44,15 @@ export function parseArgs(argv) {
       continue
     }
     if (BOOLEAN_FLAGS.has(body)) {
-      flags[body] = true
+      const next = rest[i + 1]
+      if (next === 'true' || next === 'false') {
+        flags[body] = next === 'true'
+        i += 1
+      } else if (next === undefined || next.startsWith('--')) {
+        flags[body] = true
+      } else {
+        throw new BiliError('BAD_ARGUMENTS', `布尔 flag --${body} 只接受 true 或 false：${next}`)
+      }
       continue
     }
     const next = rest[i + 1]

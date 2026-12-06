@@ -246,6 +246,14 @@ export function apply(ctx, options = {}) {
         error: String(error?.message ?? error)
       })
     }
+    try {
+      agent.ctx.tools?.restrict?.({ deny: ['working_directory'] })
+    } catch (error) {
+      logger('[character-host] 角色工具限制失败', {
+        agentId: agent?.id ?? null,
+        error: String(error?.message ?? error)
+      })
+    }
   }
   const registerLegacyPrompt = (agent) => {
     if (!agent?.ctx?.systemPrompt) return

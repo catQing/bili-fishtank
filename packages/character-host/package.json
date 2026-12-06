@@ -1,9 +1,13 @@
 {
   "name": "@fishtank/character-host",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "main": "lib/index.js",
-  "exports": { ".": "./lib/index.js" },
-  "bin": { "character-host": "bin/character.mjs" },
+  "exports": {
+    ".": "./lib/index.js"
+  },
+  "bin": {
+    "character-host": "bin/character.mjs"
+  },
   "dependencies": {}
 }

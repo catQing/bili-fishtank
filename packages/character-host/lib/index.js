@@ -117,13 +117,18 @@ export function apply(ctx, options = {}) {
           filters: { uid, scene: 'reply' },
           limit: 5
         })
-        if (rows.length > 0) return rows.map((row) => ({ type: row.type ?? 'episodic', text: row.text }))
+        if (rows.length > 0) {
+          await memoryStore.markRecalled(rows.map((row) => row.id))
+          return rows.map((row) => ({ type: row.type ?? 'episodic', text: row.text }))
+        }
       } catch (error) {
         if (!warnedVector) logger(`[character-host] 向量召回失败，回退关键词: ${error?.message ?? error}`)
         warnedVector = true
       }
     }
-    return recallMemories(await memoryStore.list(), { uid, text, limit: 5 })
+    const keyword = recallMemories(await memoryStore.list(), { uid, text, limit: 5 })
+    await memoryStore.markRecalled(keyword.map((memory) => memory.id))
+    return keyword
   }
   const persist = (state) => {
     writeJsonAtomic(paths.life, state.life)

@@ -23,7 +23,7 @@ export function createInbox(dir) {
       return loadSeen().size
     },
     async pending() {
-      return readJsonl(file)
+      return readJsonl(file).slice(-2000)
     }
   }
 }

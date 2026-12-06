@@ -18,7 +18,13 @@ export function createRunBili(cliPath, { execFileImpl = execFile, env = process.
   return async (args) => {
     try {
       const stdout = await new Promise((resolve, reject) => {
-        execFileImpl(process.execPath, [cliPath, ...args], { env, maxBuffer, encoding: 'utf8' }, (error, output) => {
+        execFileImpl(process.execPath, [cliPath, ...args], {
+          env,
+          maxBuffer,
+          encoding: 'utf8',
+          timeout: 60000,
+          windowsHide: true
+        }, (error, output) => {
           if (error) {
             error.stdout = output
             reject(error)

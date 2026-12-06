@@ -1,0 +1,12 @@
+{
+  "messages": [
+    {
+      "msg_key": "7001",
+      "msg_type": 1,
+      "sender_uid": 10001,
+      "receiver_id": 10002,
+      "timestamp": 1796467200,
+      "content": "{\"content\":\"在吗\"}"
+    }
+  ]
+}

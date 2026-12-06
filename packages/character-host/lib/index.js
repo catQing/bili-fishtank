@@ -64,9 +64,9 @@ export function apply(ctx, options = {}) {
   }
 
   const config = options.config ?? readConfig()
-  const session = createDshSession({ controller: ctx.sessionController, sessionId: config.sessionId })
   const defaults = {
     ...initialLifeState(),
+    sessionId: '',
     postsToday: 0,
     postsDay: todayInShanghai(Date.now()),
     lastPostAt: 0,
@@ -86,6 +86,14 @@ export function apply(ctx, options = {}) {
     baseline: { ...defaults.baseline, ...(stored.baseline ?? {}) }
   }
   let users = readUsers(paths.users)
+  const session = createDshSession({
+    controller: ctx.sessionController,
+    sessionId: String(life.sessionId || config.sessionId),
+    onSessionId: (id) => {
+      life.sessionId = id
+      writeJsonAtomic(paths.life, life)
+    }
+  })
 
   const inbox = createInbox(path.dirname(paths.inbox))
   const outbox = createOutbox(path.dirname(paths.outbox))

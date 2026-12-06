@@ -57,6 +57,7 @@ export async function processInbox({
   memories = [],
   memes = [],
   memoryRecall = null,
+  random = Math.random,
   persist,
   logger = () => {}
 }) {
@@ -92,6 +93,16 @@ export async function processInbox({
 
     const muted = profile.ignoreUntil !== null && profile.ignoreUntil > now
     if (classification.shouldReply === 'no' || classification.boundary === 'harassment' || classification.boundary === 'sexual' || muted) {
+      remember(event.eventId)
+      processed += 1
+      persist?.(state)
+      continue
+    }
+
+    const energy = state.life.mood?.energy ?? 0.5
+    const social = state.life.mood?.social ?? 0.5
+    const engagement = Math.min(0.95, 0.15 + energy * 0.35 + social * 0.25 + ((profile.affinity ?? 55) - 50) / 200)
+    if (classification.intent !== 'owner' && random() > engagement) {
       remember(event.eventId)
       processed += 1
       persist?.(state)

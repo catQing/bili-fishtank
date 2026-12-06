@@ -3,10 +3,11 @@ function isMissingSession(error) {
   return value.includes('session/not-found') || value.includes('session_not_found') || value.includes('session not found')
 }
 
-export function createDshSession({ controller, sessionId = 'her' } = {}) {
+export function createDshSession({ controller, sessionId = 'her', onSessionId } = {}) {
+  let activeId = sessionId
   let created = false
   const inputFor = (text) => ({
-    sessionId,
+    sessionId: activeId,
     mode: 'queue',
     content: [{ type: 'text', text }]
   })
@@ -18,10 +19,15 @@ export function createDshSession({ controller, sessionId = 'her' } = {}) {
         return await controller.prompt(input, signal)
       } catch (error) {
         if (created || typeof controller.create !== 'function' || !isMissingSession(error)) throw error
-        await controller.create({ sessionId })
+        const handle = await controller.create({ sessionId: activeId })
         created = true
-        return controller.prompt(input, signal)
+        if (typeof handle?.sessionId === 'string' && handle.sessionId !== '') {
+          activeId = handle.sessionId
+          onSessionId?.(activeId)
+        }
+        return controller.prompt(inputFor(text), signal)
       }
-    }
+    },
+    get sessionId() { return activeId }
   }
 }

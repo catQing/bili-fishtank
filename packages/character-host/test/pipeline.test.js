@@ -39,6 +39,7 @@ test('pipeline replies to a friendly comment and records the decision', async ()
     session: { prompt: async () => '{"action":"reply","text":"谢谢，你也可爱","reason":"友好"}' },
     dispatcher: { sendComment: async (input) => { sent.push(input); return { ok: true, data: { rpid: '1' } } } },
     config,
+    random: () => 0,
     now: Date.parse('2026-12-06T02:00:00+08:00'),
     persist: (state) => persisted.push(state)
   })
@@ -61,6 +62,7 @@ test('pipeline injects recalled memories and approved memes into the prompt', as
     session: { prompt: async (value) => { prompt = value; return '{"action":"skip","reason":"累"}' } },
     dispatcher: null,
     config,
+    random: () => 0,
     memories: [{
       id: 'm1',
       uid: '10001',
@@ -84,9 +86,28 @@ test('pipeline can use an async vector recall instead of keyword recall', async 
     session: { prompt: async (value) => { prompt = value; return '{"action":"skip","reason":"x"}' } },
     dispatcher: null,
     config,
+    random: () => 0,
     memoryRecall: async () => [{ type: 'fact', text: '向量召回的白色饭碗' }]
   })
   assert.match(prompt, /向量召回的白色饭碗/)
+})
+
+test('low energy and low social mood make her quieter', async () => {
+  let prompts = 0
+  const life = initialLifeState()
+  life.mood.energy = 0
+  life.mood.social = 0
+  const result = await processInbox({
+    inbox: memoryInbox([event({ eventId: 'e7' })]),
+    life,
+    users: {},
+    session: { prompt: async () => { prompts += 1; return '{"action":"skip","reason":"x"}' } },
+    dispatcher: null,
+    config,
+    random: () => 0.9
+  })
+  assert.equal(prompts, 0)
+  assert.equal(result.life.handledEvents.includes('e7'), true)
 })
 
 test('pipeline never prompts for harassment and still marks it handled', async () => {
@@ -114,7 +135,8 @@ test('pipeline does not send when the model output is not valid JSON', async () 
     users: {},
     session: { prompt: async () => '我觉得可以回一句' },
     dispatcher: { sendComment: async () => { sends += 1; return { ok: true } } },
-    config
+    config,
+    random: () => 0
   })
 
   assert.equal(sends, 0)
@@ -137,6 +159,7 @@ test('pipeline skips DM replies because no DM send API exists yet', async () => 
     session: { prompt: async () => '{"action":"reply","text":"晚安","reason":"回应"}' },
     dispatcher: { sendComment: async () => { sends += 1; return { ok: true } } },
     config,
+    random: () => 0,
     logger: (message) => messages.push(message)
   })
 

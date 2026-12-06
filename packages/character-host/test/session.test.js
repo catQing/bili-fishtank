@@ -40,22 +40,31 @@ test('DSH adapter prompts the single character session', async () => {
   assert.equal(seenSignal, signal)
 })
 
-test('DSH adapter creates a missing session once and retries', async () => {
+test('DSH adapter creates a missing session once and retries with the returned id', async () => {
   let attempts = 0
   let creates = 0
+  const seenIds = []
   const controller = {
-    async prompt() {
+    async prompt(input) {
+      seenIds.push(input.sessionId)
       attempts += 1
       if (attempts === 1) throw Object.assign(new Error('missing'), { code: 'session/not-found' })
       return { ok: true }
     },
-    async create() { creates += 1 }
+    async create() {
+      creates += 1
+      return { sessionId: 'created-id' }
+    }
   }
-  const session = createDshSession({ controller, sessionId: 'her' })
+  let bound = ''
+  const session = createDshSession({ controller, sessionId: 'her', onSessionId: (id) => { bound = id } })
   await session.prompt('hello')
   await session.prompt('again')
   assert.equal(creates, 1)
   assert.equal(attempts, 3)
+  assert.deepEqual(seenIds, ['her', 'created-id', 'created-id'])
+  assert.equal(bound, 'created-id')
+  assert.equal(session.sessionId, 'created-id')
 })
 
 test('dispatcher stops after a failed dry-run', async () => {

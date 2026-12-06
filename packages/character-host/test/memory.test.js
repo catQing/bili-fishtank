@@ -5,8 +5,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { validateMemory, makeMemory, recallMemories } from '../src/memory/notes.js'
 import { parseMemoryCandidates } from '../src/memory/extract.js'
-import { parseDiaryDecision } from '../src/memory/diary.js'
+import { parseDiaryDecision, validateDiary } from '../src/memory/diary.js'
+import { appendDiary } from '../src/memory/diary-store.js'
 import { createMemoryStore } from '../src/memory/store.js'
+import { planForget, applyForget } from '../src/memory/forget.js'
 
 function tempFile() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fishtank-memory-'))
@@ -85,6 +87,39 @@ test('parseMemoryCandidates keeps only validated candidates', () => {
   assert.equal(result.ok, true)
   assert.equal(result.candidates.length, 1)
   assert.equal(parseMemoryCandidates('nope', []).ok, false)
+})
+
+test('diary validation requires verbatim quotes and append writes a dated block', () => {
+  const sources = [{ eventId: 'e1', text: '今天鱼缸有点冷' }]
+  assert.equal(validateDiary({
+    action: 'write',
+    text: '冷得我缩了一下',
+    quotes: [{ eventId: 'e1', text: '鱼缸有点冷' }]
+  }, sources).ok, true)
+  assert.equal(validateDiary({
+    action: 'write',
+    text: 'x',
+    quotes: [{ eventId: 'e1', text: '编造' }]
+  }, sources).ok, false)
+
+  const file = tempFile().replace('memories.json', 'diary.md')
+  appendDiary(file, { date: '2026-12-06', text: '今天很冷' })
+  assert.match(fs.readFileSync(file, 'utf8'), /## 2026-12-06[\s\S]*今天很冷/)
+})
+
+test('forget planning stages stale memories and archives over capacity', () => {
+  const now = Date.parse('2026-12-06T00:00:00Z')
+  const rows = [
+    { id: 'old', status: 'active', createdAt: '2026-01-01T00:00:00Z', importance: 0.2, confidence: 0.8 },
+    { id: 'confident', status: 'active', createdAt: '2026-01-01T00:00:00Z', importance: 0.9, confidence: 0.9 },
+    { id: 'fresh', status: 'active', createdAt: '2026-12-01T00:00:00Z', importance: 0.2, confidence: 0.8 }
+  ]
+  const actions = planForget(rows, { now, maxActive: 1 })
+  assert.equal(actions.some((action) => action.id === 'old' && action.stage === 1), true)
+  assert.equal(actions.some((action) => action.id === 'confident'), false)
+  assert.equal(actions.some((action) => action.id === 'fresh' && action.reason === 'over-capacity'), true)
+  const next = applyForget(rows, actions, now)
+  assert.equal(next.find((row) => row.id === 'fresh').status, 'archived')
 })
 
 test('diary decisions require a quote and non-empty write text', () => {

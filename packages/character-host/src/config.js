@@ -13,6 +13,11 @@ export const DEFAULT_CONFIG = {
   proactive: true,
   memoryEnabled: true,
   memoryExtractMs: 600000,
+  forgetMs: 86400000,
+  maxActiveMemories: 2000,
+  diaryEnabled: true,
+  diaryMs: 21600000,
+  diaryScope: 'private',
   memeEnabled: true,
   memeLearnMs: 1800000,
   siliconflowApiKey: '',
@@ -36,6 +41,10 @@ export function readConfig(file = paths.config) {
     tickMs: Number.isInteger(value.tickMs) ? value.tickMs : DEFAULT_CONFIG.tickMs,
     dailyMax: Number.isInteger(value.dailyMax) ? value.dailyMax : DEFAULT_CONFIG.dailyMax,
     memoryExtractMs: Number.isInteger(value.memoryExtractMs) ? value.memoryExtractMs : DEFAULT_CONFIG.memoryExtractMs,
+    forgetMs: Number.isInteger(value.forgetMs) ? value.forgetMs : DEFAULT_CONFIG.forgetMs,
+    maxActiveMemories: Number.isInteger(value.maxActiveMemories) ? value.maxActiveMemories : DEFAULT_CONFIG.maxActiveMemories,
+    diaryMs: Number.isInteger(value.diaryMs) ? value.diaryMs : DEFAULT_CONFIG.diaryMs,
+    diaryScope: value.diaryScope === 'public' ? 'public' : 'private',
     memeLearnMs: Number.isInteger(value.memeLearnMs) ? value.memeLearnMs : DEFAULT_CONFIG.memeLearnMs,
     siliconflowApiKey: String(value.siliconflowApiKey || process.env.SILICONFLOW_API_KEY || '')
   }

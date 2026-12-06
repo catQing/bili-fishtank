@@ -4,5 +4,6 @@
   "type": "module",
   "main": "lib/index.js",
   "exports": { ".": "./lib/index.js" },
+  "bin": { "character-host": "bin/character.mjs" },
   "dependencies": {}
 }

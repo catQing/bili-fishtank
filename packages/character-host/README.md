@@ -14,12 +14,12 @@
 - `engine/scheduler.js` + `engine/proactive.js`：不重叠 tick、每日上限、主动动态
 - `engine/ingest.js`：通过 `bili` CLI 轮询指定视频评论和私信会话
 - `engine/pipeline.js`：Inbox → Reducer → 分类/好感 → 提示词 → reply/skip → 发送
-- `memory/`：逐字引用校验、记忆存储/去重、关键词召回、提取与日记提示词
+- `memory/`：逐字引用校验、记忆存储/去重、关键词召回、提取、日记、三阶段遗忘
 - `memory/embedding.js`：SiliconFlow BGE-M3 embedding + BGE-Reranker-v2-M3
 - `memory/lance.js`：JSON 向量库（当前后端；接口保持可替换）
 - `meme/`：统计预筛、梗推断/审核/注入、梗库存储
-- `dsh/session.js`：`sessionController.prompt({ sessionId, mode: 'queue', content })`
-- `cli/admin.js`：`status` / `pause` / `resume`
+- `dsh/session.js`：`sessionController.prompt({ sessionId, mode: 'queue', content })`，会话缺失时自动创建一次
+- `cli/admin.js` + `bin/character.mjs`：`status` / `pause` / `resume`
 - `lib/index.js`：DSH Host Bundle 入口
 
 ## 配置
@@ -39,11 +39,18 @@ cp packages/character-host/config.example.json ~/.dsh/whale-bili/config.json
 
 B 站凭据由 `bili` CLI 读取（默认 `~/.bili-ai/credentials.json`，可用 `BILI_CRED_PATH` 覆盖）。
 
+管理命令：
+
+```bash
+node packages/character-host/bin/character.mjs status
+node packages/character-host/bin/character.mjs pause
+node packages/character-host/bin/character.mjs resume
+```
+
 ## 尚未实现
 
 - 私信回复（无发送私信 API）
-- LanceDB 原生后端与 embedding 写入管线（当前向量库为 JSON 后端，embedding/rerank 客户端已就绪）
-- 日记落盘与三阶段遗忘调度
+- LanceDB 原生后端（当前向量库为 JSON 后端；embedding/rerank 已接入）
 
 ## 测试
 

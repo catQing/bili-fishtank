@@ -17,6 +17,9 @@ import { paths } from '../src/paths.js'
 import { createMemoryStore } from '../src/memory/store.js'
 import { extractPrompt, parseMemoryCandidates } from '../src/memory/extract.js'
 import { makeMemory, recallMemories } from '../src/memory/notes.js'
+import { planForget, applyForget } from '../src/memory/forget.js'
+import { diaryPrompt, parseDiaryDecision, validateDiary } from '../src/memory/diary.js'
+import { appendDiary } from '../src/memory/diary-store.js'
 import { openVectorStore } from '../src/memory/lance.js'
 import { embedTexts, rerank } from '../src/memory/embedding.js'
 import { retrieveMemories } from '../src/memory/retrieve.js'
@@ -69,6 +72,8 @@ export function apply(ctx, options = {}) {
     lastPostAt: 0,
     lastProactivePromptAt: 0,
     lastMemoryExtractAt: 0,
+    lastForgetAt: 0,
+    lastDiaryAt: 0,
     lastMemeLearnAt: 0,
     handledEvents: [],
     paused: false
@@ -174,6 +179,49 @@ export function apply(ctx, options = {}) {
     writeJsonAtomic(paths.life, life)
   }
 
+  async function maybeForget(now) {
+    if (now - (life.lastForgetAt ?? 0) < config.forgetMs) return
+    const memories = await memoryStore.list()
+    const actions = planForget(memories, { now, maxActive: config.maxActiveMemories })
+    if (actions.length > 0) {
+      const next = applyForget(memories, actions, now)
+      writeJsonAtomic(paths.memories, next)
+      if (vectorStorePromise) {
+        const vectorStore = await vectorStorePromise
+        for (const action of actions.filter((item) => item.stage >= 2)) await vectorStore.archive(action.id)
+      }
+      logger(`[character-host] 遗忘 ${actions.length} 条记忆`)
+    }
+    life.lastForgetAt = now
+    writeJsonAtomic(paths.life, life)
+  }
+
+  async function maybeWriteDiary(now) {
+    if (config.diaryEnabled === false) return
+    if (now - (life.lastDiaryAt ?? 0) < config.diaryMs) return
+    const scope = config.diaryScope
+    const events = (await inbox.pending()).slice(-50)
+    const sources = events
+      .filter((event) => event.type === 'comment.received' || (scope === 'private' && event.type === 'dm.received'))
+      .map((event) => ({ eventId: event.eventId, text: event.payload?.text ?? '' }))
+      .filter((source) => source.text.trim() !== '')
+    if (sources.length < 2) {
+      life.lastDiaryAt = now
+      writeJsonAtomic(paths.life, life)
+      return
+    }
+
+    const response = await session.prompt(diaryPrompt(sources, { scope }))
+    const decision = parseDiaryDecision(await extractText(response))
+    if (decision.ok && decision.value.action === 'write' && validateDiary(decision.value, sources).ok) {
+      const file = scope === 'public' ? paths.diaryPublic : paths.diaryPrivate
+      appendDiary(file, { date: todayInShanghai(now), text: decision.value.text })
+      logger('[character-host] 写完了一篇日记')
+    }
+    life.lastDiaryAt = now
+    writeJsonAtomic(paths.life, life)
+  }
+
   async function maybeLearnMemes(now) {
     if (config.memeEnabled === false) return
     if (now - (life.lastMemeLearnAt ?? 0) < config.memeLearnMs) return
@@ -247,6 +295,8 @@ export function apply(ctx, options = {}) {
       life = result.life
       users = result.users
       await maybeExtractMemory(now)
+      await maybeForget(now)
+      await maybeWriteDiary(now)
       await maybeLearnMemes(now)
     }
   })

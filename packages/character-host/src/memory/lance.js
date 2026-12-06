@@ -43,6 +43,15 @@ export async function openVectorStore(dir) {
     },
     async delete(id) {
       writeJsonAtomic(file, rows().filter((row) => row.id !== id))
+    },
+    async archive(id) {
+      const all = rows()
+      const row = all.find((item) => item.id === id)
+      if (row) {
+        row.status = 'archived'
+        writeJsonAtomic(file, all)
+      }
+      return row ?? null
     }
   }
 }

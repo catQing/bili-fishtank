@@ -9,6 +9,20 @@ export function diaryPrompt(sources, { scope = 'public' } = {}) {
   ].join('\n')
 }
 
+export function validateDiary(value, sources) {
+  if (!value || value.action !== 'write') return { ok: false, reason: 'not-writing' }
+  if (typeof value.text !== 'string' || value.text.trim() === '') return { ok: false, reason: 'invalid-text' }
+  if (!Array.isArray(value.quotes) || value.quotes.length === 0) return { ok: false, reason: 'missing-quote' }
+  const byId = new Map((sources ?? []).map((source) => [source.eventId ?? source.id, String(source.text ?? '')]))
+  for (const quote of value.quotes) {
+    const source = byId.get(quote?.eventId)
+    if (!source || typeof quote?.text !== 'string' || !source.includes(quote.text)) {
+      return { ok: false, reason: 'quote-not-found' }
+    }
+  }
+  return { ok: true }
+}
+
 export function parseDiaryDecision(raw) {
   let value
   try {

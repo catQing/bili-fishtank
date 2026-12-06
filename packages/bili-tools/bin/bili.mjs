@@ -3,7 +3,9 @@ import { newRequestId } from '@fishtank/shared'
 import { runCli } from '../src/cli.js'
 
 runCli(process.argv.slice(2)).then(
-  (code) => process.exit(code),
+  (code) => {
+    process.exitCode = code
+  },
   (error) => {
     process.stderr.write(JSON.stringify({
       ok: false,
@@ -12,6 +14,6 @@ runCli(process.argv.slice(2)).then(
       retryable: error.retryable === true,
       requestId: error.requestId ?? newRequestId()
     }) + '\n')
-    process.exit(1)
+    process.exitCode = 1
   }
 )

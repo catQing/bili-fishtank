@@ -9,7 +9,21 @@ export async function authStatus({ cookie, fetchImpl = fetch, requestId = newReq
   })
   const data = nav.data ?? {}
   if (nav.code !== 0 || !data.isLogin) {
-    throw new BiliError('NOT_LOGGED_IN', `未登录：code=${nav.code} ${nav.message ?? ''}`)
+    const error = new BiliError('NOT_LOGGED_IN', `未登录：code=${nav.code} ${nav.message ?? ''}`)
+    error.requestId = requestId
+    throw error
+  }
+  let wbiKeys = null
+  if (data.wbi_img) {
+    try {
+      wbiKeys = {
+        imgKey: String(data.wbi_img.img_url).split('/').at(-1).split('.')[0],
+        subKey: String(data.wbi_img.sub_url).split('/').at(-1).split('.')[0],
+        mixinKey: mixinKeyFrom(data.wbi_img)
+      }
+    } catch {
+      wbiKeys = null
+    }
   }
   return {
     ok: true,
@@ -20,13 +34,7 @@ export async function authStatus({ cookie, fetchImpl = fetch, requestId = newReq
       mid: data.mid,
       uname: data.uname,
       level: data.level_info?.current_level ?? null,
-      wbiKeys: data.wbi_img
-        ? {
-            imgKey: String(data.wbi_img.img_url).split('/').at(-1).split('.')[0],
-            subKey: String(data.wbi_img.sub_url).split('/').at(-1).split('.')[0],
-            mixinKey: mixinKeyFrom(data.wbi_img)
-          }
-        : null
+      wbiKeys
     }
   }
 }

@@ -89,6 +89,18 @@ test('readThread trims numeric string ids before requesting', async () => {
   assert.equal(url.searchParams.get('root'), '10')
 })
 
+test('readThread preserves an oversized numeric string oid', async () => {
+  const { requests, fetchImpl } = stubFetch({ code: 0, data: fixture })
+  const oid = '1044400681921806345'
+  const result = await readThread({ oid, root: '1', type: 17, cookie: '', fetchImpl })
+  assert.equal(result.data.events[0].target.oid, oid)
+  assert.equal(result.data.events[0].target.kind, 'dynamic')
+  const url = new URL(requests[0].url)
+  assert.equal(url.searchParams.get('oid'), oid)
+  assert.equal(url.searchParams.get('root'), '1')
+  assert.equal(url.searchParams.get('type'), '17')
+})
+
 test('readThread throws THREAD_FAILED with details on a bad response', async () => {
   const { fetchImpl } = stubFetch({ code: -400, message: 'bad request' })
   await assert.rejects(
@@ -168,6 +180,8 @@ test('readThread and readDynamicComments ignore non-array reply lists', async ()
 test('readThread rejects invalid oid and root before fetching', async () => {
   const cases = [
     ['oid', 0],
+    ['oid', '0'],
+    ['oid', '000'],
     ['oid', -1],
     ['oid', 1.5],
     ['oid', 'abc'],
@@ -176,6 +190,7 @@ test('readThread rejects invalid oid and root before fetching', async () => {
     ['oid', OVERSIZED],
     ['root', 0],
     ['root', '0'],
+    ['root', '000'],
     ['root', -1],
     ['root', 1.5],
     ['root', 'abc'],
@@ -260,6 +275,14 @@ test('readDynamicComments requests dynamic comments with hot sort', async () => 
   assert.equal(url.searchParams.get('pn'), '1')
 })
 
+test('readDynamicComments accepts a 19-digit dynamic id', async () => {
+  const { requests, fetchImpl } = stubFetch({ code: 0, data: fixture })
+  const dynamicId = '1044400681921806345'
+  const result = await readDynamicComments({ dynamicId, cookie: '', fetchImpl })
+  assert.equal(result.data.events[0].target.oid, dynamicId)
+  assert.equal(new URL(requests[0].url).searchParams.get('oid'), dynamicId)
+})
+
 test('readDynamicComments maps type 17 and sort=time to the expected params', async () => {
   const { requests, fetchImpl } = stubFetch({ code: 0, data: { replies: [] } })
   await readDynamicComments({
@@ -322,7 +345,7 @@ test('readDynamicComments skips an unnormalizable reply and counts it', async ()
 })
 
 test('readDynamicComments rejects invalid dynamicId before fetching', async () => {
-  const cases = [0, -1, 1.5, 'abc', '', '   ', OVERSIZED]
+  const cases = [0, '0', '000', -1, 1.5, 'abc', '', '   ', OVERSIZED]
   for (const dynamicId of cases) {
     let calls = 0
     const fetchImpl = async () => {

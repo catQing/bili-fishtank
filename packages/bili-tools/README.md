@@ -102,7 +102,7 @@ follow --fid --dry|--go [--unfollow]
 
 `oid`、`dynamicId`、`root`、`parent`、`aid`、`media`、`fid`、`--talker` 等 ID 必须是正整数（数字字符串或安全整数）；`bvid` 必须匹配 `^BV[0-9A-Za-z]{10}$`。
 
-> 注：当前 CLI 的 `dm` 子命令只使用命令层默认值（`session-type=1`、`size=20`），`--session-type` / `--size` 尚未透传；矩阵中保留这两个选项的接口形式。
+> `dm --messages` 的 `--session-type`（1/2）与 `--size`（1–2000）会原样传给接口；不传时使用 1/20 默认值。
 
 ## `--dry` / `--go` 规则
 

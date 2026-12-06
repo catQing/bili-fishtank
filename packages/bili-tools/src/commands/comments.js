@@ -1,6 +1,7 @@
 import { BiliError, newRequestId, newTraceId } from '@fishtank/shared'
 import { requestJson } from '../http-client.js'
 import { normalizeComment } from '../normalize.js'
+import { assertBvid } from '../validate.js'
 
 const SORTS = new Set(['hot', 'time'])
 
@@ -29,6 +30,7 @@ async function requestWithRequestId(params, requestId) {
 
 export async function readVideoComments({ bvid, sort = 'hot', ps = 30, pn = 1, cookie, fetchImpl = fetch }) {
   assertReadOptions({ sort, ps, pn })
+  assertBvid(bvid)
   const requestId = newRequestId()
   const traceId = newTraceId()
   const view = await requestWithRequestId({

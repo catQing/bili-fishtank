@@ -39,7 +39,7 @@ node packages/bili-tools/bin/bili.mjs <command> [options]
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
 | `sessdata` | 是 | B 站登录 Cookie `SESSDATA` |
-| `bili_jct` | 是 | CSRF token，写操作使用；缺失时写操作报 `BAD_CREDENTIALS` |
+| `bili_jct` | 是 | CSRF token，写操作使用；凭据文件缺失该字段时 `readCredentials` 报 `NO_CREDENTIALS`，直接传入的凭据对象由 `cookieHeader` / `requireCsrf` 校验时报 `BAD_CREDENTIALS` |
 | `buvid3` | 否 | 设备标识 `buvid3` |
 | `dede_user_id` | 否 | 当前用户 UID；也接受 `DedeUserID` |
 
@@ -56,7 +56,7 @@ node packages/bili-tools/bin/bili.mjs <command> [options]
 
 - `bili auth login`（或 `bili auth --login`）：申请二维码并渲染到 stderr，轮询扫码结果（默认超时 180 秒）；成功后写入凭据文件（权限 `0600`），stdout 输出 `data.mid`。
 - `bili auth` / `bili auth status`：调用 nav 接口查询当前账号，返回 `mid`、`uname`、`level`、`wbiKeys` 等。
-- 凭据文件缺失、不可读、无法解析或缺少 `sessdata`/`bili_jct` 时报 `NO_CREDENTIALS`；凭据内容不合法时报 `BAD_CREDENTIALS`。
+- 凭据文件缺失、不可读、无法解析或缺少 `sessdata`/`bili_jct` 时，在 `readCredentials` 阶段报 `NO_CREDENTIALS`。`BAD_CREDENTIALS` 不是凭据文件读取错误，而是 `writeCredentials`、`cookieHeader`、`requireCsrf` 对直接传入的凭据对象做校验时的错误。
 
 > 凭据只应保存在本机，不要提交到版本库，也不要粘贴到聊天或日志中。
 
@@ -100,7 +100,7 @@ follow --fid --dry|--go [--unfollow]
 - `--json`：兼容开关；成功输出默认就是 JSON。
 - `--help`：输出用法并退出。
 
-`oid`、`dynamicId`、`root`、`parent`、`aid`、`media`、`fid`、`--talker` 等 ID 必须是正整数（数字字符串或安全整数）；`bvid` 必须匹配 `^BV[0-9A-Za-z]{10}$`。
+`oid`、`dynamicId`、`root`、`parent`、`aid`、`media`、`fid`、`--talker` 等 ID 必须是正整数（数字字符串或安全整数）。`comments`、`thread`、`comment`、`like` 都会在入口校验 `bvid`：提供时必须匹配 `^BV[0-9A-Za-z]{10}$`，否则在发请求前报 `BAD_ARGUMENTS`；`like` 与 CLI 的 `comments` 还要求 bvid 不为空。`comments` 校验后会继续用 bvid 调 view 接口解析 aid，接口失败报 `VIDEO_INFO_FAILED`。
 
 > `dm --messages` 的 `--session-type`（1/2）与 `--size`（1–2000）会原样传给接口；不传时使用 1/20 默认值。
 
@@ -139,8 +139,8 @@ follow --fid --dry|--go [--unfollow]
 | 分类 | 错误码 | 含义 |
 | --- | --- | --- |
 | 参数/凭据 | `BAD_ARGUMENTS` | 参数缺失或非法（ID、sort、type、ps/pn、message/text 长度、布尔取值等） |
-| 参数/凭据 | `BAD_CREDENTIALS` | 凭据内容不合法，例如缺少 `bili_jct` |
-| 参数/凭据 | `NO_CREDENTIALS` | 凭据文件不存在、不可读/不可解析，或缺少 `sessdata`/`bili_jct` |
+| 参数/凭据 | `BAD_CREDENTIALS` | 直接传入的凭据对象缺少 `sessdata`/`bili_jct`（`writeCredentials`、`cookieHeader`、`requireCsrf` 的校验错误） |
+| 参数/凭据 | `NO_CREDENTIALS` | 读取凭据文件时不存在、不可读/不可解析，或缺少 `sessdata`/`bili_jct`（`readCredentials`） |
 | 登录 | `NOT_LOGGED_IN` | nav 接口显示未登录 |
 | 登录 | `QR_GENERATE_FAILED` | 申请登录二维码失败 |
 | 登录 | `QR_NO_COOKIES` | 扫码成功但未返回 `SESSDATA`/`bili_jct` |
@@ -204,4 +204,4 @@ npm run bili -- follow --fid 123456789 --dry
 npm test
 ```
 
-共 **240** 个测试，全部使用 mock fetch，不访问真实 B 站。
+根 `npm test` 共 **249** 个测试，全部使用 mock fetch，不访问真实 B 站。

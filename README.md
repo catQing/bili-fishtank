@@ -9,6 +9,9 @@
 ├── packages/
 │   ├── shared/       # 共享契约、事件模型、错误、ID、时间、WBI 工具
 │   └── bili-tools/   # B 站 API CLI（bin: bili）
+├── lib/              # DSH 插件入口（命名导出与默认导出）
+├── test/             # 根级插件测试
+├── cordis.patch.yml  # DSH bundle 挂载声明
 ├── package.json      # npm workspaces 根配置
 └── README.md
 ```
@@ -26,7 +29,7 @@ npm install
 
 ## 作为 DSH 插件安装
 
-本仓库同时兼容 DeepSeek Harness（DSH）的 Host Bundle 格式：根 `package.json` 声明 `dsh.bundle.patch`，`cordis.patch.yml` 负责挂载，`lib/index.js` 以命名导出 `apply` / `inject` 提供 `biliFishtank` 服务（含 CLI 路径）。这是一个纯 Host Bundle，没有前端 client 资源。
+本仓库同时兼容 DeepSeek Harness（DSH）的 Host Bundle 格式：根 `package.json` 声明 `dsh.bundle.patch`，`cordis.patch.yml` 负责挂载，`lib/index.js` 同时提供命名导出 `apply` / `inject` 和默认导出 `{ name, inject, apply }`，暴露 `biliFishtank` 服务（含 `root` 与 CLI 路径）。这是一个纯 Host Bundle，没有前端 client 资源。
 
 从仓库链接安装：在 DSH 的插件 / Bundle 安装入口粘贴：
 
@@ -54,7 +57,7 @@ dsh plugin --profile desktop add "link:D:\Qing_Code\bili-fishtank"
 npm test
 ```
 
-当前共 **247** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie。
+当前共 **249** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie。
 
 ## 使用
 

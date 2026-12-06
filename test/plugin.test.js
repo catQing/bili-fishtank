@@ -14,8 +14,12 @@ function readPackage() {
 
 test('root package.json declares the DSH host bundle entry points', () => {
   const pkg = readPackage()
+  assert.equal(pkg.version, '0.1.0')
   assert.equal(pkg.main, 'lib/index.js')
+  assert.equal(pkg.exports?.['.'], './lib/index.js')
+  assert.equal(pkg.bin?.['bili-fishtank'], 'packages/bili-tools/bin/bili.mjs')
   assert.equal(pkg.dsh?.bundle?.patch, './cordis.patch.yml')
+  assert.equal(pkg.dsh?.client, undefined, 'pure host bundle must not declare dsh.client')
   for (const entry of ['lib', 'cordis.patch.yml', 'packages']) {
     assert.ok(pkg.files?.includes(entry), `files must include ${entry}`)
   }
@@ -29,10 +33,17 @@ test('cordis.patch.yml declares the plugin id and name', () => {
   assert.match(text, /name:\s*bili-fishtank/)
 })
 
-test('lib/index.js exports apply and inject', async () => {
+test('lib/index.js exposes named apply and inject exports', async () => {
   const plugin = await import(pathToFileURL(ENTRY).href)
   assert.equal(typeof plugin.apply, 'function')
   assert.ok(Array.isArray(plugin.inject))
+})
+
+test('lib/index.js default export wraps the named plugin exports', async () => {
+  const plugin = await import(pathToFileURL(ENTRY).href)
+  assert.equal(plugin.default?.name, 'bili-fishtank')
+  assert.equal(plugin.default?.apply, plugin.apply)
+  assert.equal(plugin.default?.inject, plugin.inject)
 })
 
 test('apply provides biliFishtank with an existing CLI path', async () => {
@@ -45,6 +56,7 @@ test('apply provides biliFishtank with an existing CLI path', async () => {
     logger: { info() {} }
   })
   assert.ok(provided.biliFishtank, 'biliFishtank service must be provided')
+  assert.ok(fs.existsSync(provided.biliFishtank.root), 'plugin root must exist')
   const cli = provided.biliFishtank.cli
   assert.ok(cli.endsWith(path.join('packages', 'bili-tools', 'bin', 'bili.mjs')))
   assert.ok(fs.existsSync(cli), 'CLI entry must exist')

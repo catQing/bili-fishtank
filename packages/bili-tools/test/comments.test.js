@@ -181,6 +181,22 @@ test('readVideoComments skips an unnormalizable reply and counts it', async () =
   assert.equal(result.data.events[0].payload.text, '晚安')
 })
 
+test('readVideoComments rejects invalid bvid before fetching', async () => {
+  for (const bvid of ['not-a-bvid', 'BV123', 'av12345', 123]) {
+    let calls = 0
+    const fetchImpl = async () => {
+      calls += 1
+      return jsonResponse({ code: 0, data: { aid: 1 } })
+    }
+    await assert.rejects(
+      () => readVideoComments({ bvid, cookie: '', fetchImpl }),
+      (error) => error.code === 'BAD_ARGUMENTS' && error.details?.field === 'bvid',
+      `expected BAD_ARGUMENTS for bvid=${String(bvid)}`
+    )
+    assert.equal(calls, 0)
+  }
+})
+
 test('readVideoComments rejects invalid sort, ps and pn before fetching', async () => {
   const cases = [{ sort: 'new' }, { ps: 0 }, { ps: 51 }, { ps: 1.5 }, { pn: 0 }, { pn: 1.5 }]
   for (const overrides of cases) {

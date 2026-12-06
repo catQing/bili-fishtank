@@ -35,6 +35,21 @@ function run(command, args, options = {}) {
   })
 }
 
+function removeDirectory(dir) {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    return
+  } catch {
+    // Windows can keep .git objects locked for a moment (antivirus or a
+    // still-closing git process). A failed cleanup must never fail the check.
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 })
+    } catch {
+      // Leave the temp directory behind; it is unique and harmless.
+    }
+  }
+}
+
 export function createUpdateChecker({
   currentVersion = '0.0.0',
   repoUrl = process.env.BILI_FISHTANK_REPO || 'https://github.com/catQing/bili-fishtank.git',
@@ -69,7 +84,7 @@ export function createUpdateChecker({
           checkedAt: new Date(now).toISOString()
         }
       } finally {
-        fs.rmSync(dir, { recursive: true, force: true })
+        removeDirectory(dir)
       }
       cached = { at: now, data }
       return data

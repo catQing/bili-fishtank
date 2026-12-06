@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createDshSession } from '../src/dsh/session.js'
 import { createScheduler } from '../src/engine/scheduler.js'
 import { buildProactivePrompt, canPostDynamic, parseProactiveDecision } from '../src/engine/proactive.js'
@@ -30,6 +31,7 @@ import { statisticalCandidates } from '../src/meme/filter.js'
 import { memeInferencePrompt, parseMemeInference } from '../src/meme/mine.js'
 import { memeContext } from '../src/meme/inject.js'
 import { createUpdateChecker } from '../src/engine/update-check.js'
+import { installUpdate } from '../src/engine/self-update.js'
 import { pickVideo } from '../src/engine/interest.js'
 import { createQr, pollQr, authStatus } from '../src/dsh/qr-login.js'
 
@@ -100,6 +102,8 @@ export function apply(ctx, options = {}) {
   }
   const currentVersion = options.version ?? JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
   const updateChecker = createUpdateChecker({ currentVersion })
+  const installedRoot = options.installedRoot ?? fileURLToPath(new URL('../../../', import.meta.url))
+  let updating = false
   let users = readUsers(paths.users)
   const session = createDshSession({
     controller: ctx.sessionController,
@@ -215,6 +219,27 @@ export function apply(ctx, options = {}) {
     register('/bili-fishtank/update-check', async (req, res) => {
       if (req.method !== 'GET') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
       sendJson(res, 200, { ok: true, data: await updateChecker.check() })
+    })
+
+    register('/bili-fishtank/update', async (req, res) => {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
+      if (!sameSite(req)) return sendJson(res, 403, { ok: false, message: 'untrusted origin' })
+      if (updating) return sendJson(res, 409, { ok: false, message: '已有更新任务在进行' })
+      if (!String(installedRoot).split(path.sep).includes('node_modules')) {
+        return sendJson(res, 400, { ok: false, message: '当前是源码/link 安装，不能自更新；请用仓库链接安装' })
+      }
+      updating = true
+      try {
+        const latest = await updateChecker.check()
+        if (latest.error) return sendJson(res, 502, { ok: false, message: latest.error })
+        if (!latest.updateAvailable) return sendJson(res, 409, { ok: false, message: `已经是最新版本 ${latest.currentVersion}` })
+        const result = await installUpdate({ installedRoot, repoUrl: latest.repoUrl })
+        sendJson(res, 200, { ok: true, data: result })
+      } catch (error) {
+        sendJson(res, 500, { ok: false, message: String(error?.message ?? error) })
+      } finally {
+        updating = false
+      }
     })
 
     register('/bili-fishtank/auth/status', async (req, res) => {

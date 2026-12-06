@@ -62,7 +62,7 @@ dsh plugin --profile desktop add "link:D:\Qing_Code\bili-fishtank"
 
 安装后，DSH 的“设置 → 第三方插件”会出现 **小鲸鱼月汐** 设置页：概览里可看运行状态、心情、用户/记忆/热梗数量并暂停/恢复；账号页可直接扫码登录 B 站；配置页可改主人 UID、监控视频、主动动态/记忆/日记/热梗开关和 SiliconFlow Key。首次启动会自动生成 `~/.dsh/whale-bili/config.json`。
 
-私有仓库安装不支持 DSH 自带的 npm 更新检查（DSH 只查 `registry.npmjs.org`）。设置页“概览 → 检查更新”会用本机 git 凭据读取私有仓库最新版本，发现新版本后提示重新安装。
+私有仓库安装不支持 DSH 自带的 npm 更新检查（DSH 只查 `registry.npmjs.org`）。设置页“概览 → 检查更新”会用本机 git 凭据读取私有仓库最新版本；发现新版本后可直接点“下载并安装”，安装完成重启 DSH 生效。0.9.0 起支持这个自更新按钮。
 
 `characterHost` 会读取 `~/.dsh/whale-bili/config.json`（可用 `FISHTANK_HOME` 覆盖整个目录）。默认不需要你指定视频：它会自己刷热门、按 `interests` 兴趣词挑一个看，读该视频的评论来学习热梗和积累素材，夜间写观后感。`watchBvids` 只是可选的“允许回复评论区”白名单；不填也能自己活着。配置示例见 `packages/character-host/config.example.json`，详细说明见 `packages/character-host/README.md`。
 
@@ -72,7 +72,7 @@ dsh plugin --profile desktop add "link:D:\Qing_Code\bili-fishtank"
 npm test
 ```
 
-当前共 **374** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie；其中一个测试会把 `dist/bili.mjs` 复制到临时目录并运行 `help`，验证 bundle 不依赖 workspace 或 `node_modules`。
+当前共 **376** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie；其中一个测试会把 `dist/bili.mjs` 复制到临时目录并运行 `help`，验证 bundle 不依赖 workspace 或 `node_modules`。
 
 ## 使用
 

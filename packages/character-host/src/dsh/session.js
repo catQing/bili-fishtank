@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 
 function isMissingSession(error) {
@@ -20,31 +21,46 @@ export function createDshSession({ controller, sessionId = 'her', onSessionId, c
   let activeId = sessionId
   let created = false
   let tail = Promise.resolve()
-  const inputFor = (text, signal) => ({
+  const inputFor = (text, requestId) => ({
     sessionId: activeId,
     mode: 'queue',
-    content: [{ type: 'text', text }],
-    ...(signal ? { signal } : {})
+    requestId,
+    content: [{ type: 'text', text }]
   })
 
-  async function send(text, signal) {
-    const apiSignal = signalForApi(signal)
-    const content = [{ type: 'text', text }]
-    // DSH exposes two prompt shapes in the wild:
-    //   SessionFace: prompt(content, mode, signal, requestId)
-    //   Host service: prompt(request, signal) with request.sessionId/content/mode
+  async function sendOnce(text, effectiveSignal, apiSignal, content, requestId) {
     if (controller.prompt.length >= 3) {
-      return controller.prompt(content, 'queue', apiSignal)
+      return controller.prompt(content, 'queue', apiSignal, requestId)
     }
     try {
-      return await controller.prompt(inputFor(text, signal), apiSignal)
+      return await controller.prompt(inputFor(text, requestId), apiSignal)
     } catch (error) {
-      if (signal && /throwIfAborted/i.test(String(error?.message ?? error))) {
+      if (/throwIfAborted/i.test(String(error?.message ?? error))) {
         // The host expected an options object. Retry once with that shape;
         // this failure happens before the prompt is admitted.
-        return controller.prompt(inputFor(text, signal), { signal })
+        return controller.prompt(inputFor(text, requestId), { signal: effectiveSignal })
       }
       throw error
+    }
+  }
+
+  async function send(text, signal) {
+    const effectiveSignal = signal && typeof signal.throwIfAborted === 'function'
+      ? signal
+      : AbortSignal.timeout(60000)
+    const apiSignal = signalForApi(effectiveSignal)
+    const content = [{ type: 'text', text }]
+    const requestId = crypto.randomUUID()
+    // A freshly created agent can reject the first followup while its scope is
+    // still materializing. Retrying is safe: "prompt rejected" means no admission.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        return await sendOnce(text, effectiveSignal, apiSignal, content, requestId)
+      } catch (error) {
+        const value = String(error?.message ?? error)
+        if (attempt === 3 || !/prompt rejected|agent-busy|session\/agent-busy/i.test(value)) throw error
+        await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)))
+      }
     }
   }
 

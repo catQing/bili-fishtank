@@ -235,7 +235,13 @@ export async function processInbox({
       processed += 1
       persist?.(state)
     } catch (error) {
-      logger('[character-host] 处理事件失败', { eventId: event.eventId, error: String(error?.message ?? error) })
+      logger('[character-host] 处理事件失败', {
+        eventId: event.eventId,
+        error: String(error?.message ?? error),
+        code: error?.code ?? null,
+        details: error?.details ?? error?.data ?? null,
+        stack: String(error?.stack ?? '').slice(0, 2000)
+      })
     }
   }
 

@@ -187,7 +187,7 @@ export function apply(ctx, options = {}) {
     cwd: config.sessionCwd,
     waitForAssistant,
     sessionId: String(
-      life.sessionId && life.sessionId !== 'her'
+      life.sessionId && !['her', 'bili-whale'].includes(life.sessionId)
         ? life.sessionId
         : config.sessionId
     ),

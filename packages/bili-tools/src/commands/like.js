@@ -1,7 +1,7 @@
 import { BiliError, newRequestId } from '@fishtank/shared'
 import { requestJson } from '../http-client.js'
 import { requestWithRequestId } from './read-utils.js'
-import { assertWriteMode, requireCsrf, requestWrite } from './write-utils.js'
+import { assertOptionalBoolean, assertWriteMode, requireCsrf, requestWrite } from './write-utils.js'
 import { assertBvid } from '../validate.js'
 
 const CHECK_URL = 'https://api.bilibili.com/x/web-interface/archive/has/like'
@@ -14,6 +14,13 @@ export async function decideLike({ bvid, check, dry, go, like = true, cookie, fe
     assertBvid(bvid)
     if (bvid === undefined || bvid === null) {
       throw new BiliError('BAD_ARGUMENTS', 'bvid 不能为空', { details: { field: 'bvid' } })
+    }
+    assertOptionalBoolean(check, 'check')
+    assertOptionalBoolean(like, 'like')
+    if (check === true && (dry !== undefined || go !== undefined)) {
+      throw new BiliError('BAD_ARGUMENTS', 'check 与 dry/go 不能同时指定', {
+        details: { field: 'check' }
+      })
     }
     if (!check) {
       assertWriteMode(dry, go)

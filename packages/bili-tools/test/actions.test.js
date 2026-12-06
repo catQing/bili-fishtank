@@ -89,6 +89,49 @@ test('decideLike check preserves RISK_CONTROL on a risk-controlled response', as
   )
 })
 
+test('decideLike check rejects dry or go instead of silently ignoring them', async () => {
+  const modes = [{ dry: true }, { go: true }, { dry: false }, { go: false }]
+  for (const mode of modes) {
+    const { state, fetchImpl } = countingFetch()
+    await assert.rejects(
+      () => decideLike({ bvid: BVID, check: true, cookie: COOKIE, fetchImpl, ...mode }),
+      (error) => error.code === 'BAD_ARGUMENTS' && hasRequestId(error),
+      `expected BAD_ARGUMENTS for check with ${JSON.stringify(mode)}`
+    )
+    assert.equal(state.calls, 0, `expected no fetch for check with ${JSON.stringify(mode)}`)
+  }
+})
+
+test('decideLike rejects a non-boolean check before fetching', async () => {
+  for (const check of ['false', 'true', 1, 0, null]) {
+    const { state, fetchImpl } = countingFetch()
+    await assert.rejects(
+      () => decideLike({ bvid: BVID, check, fetchImpl }),
+      (error) =>
+        error.code === 'BAD_ARGUMENTS' &&
+        error.details?.field === 'check' &&
+        hasRequestId(error),
+      `expected BAD_ARGUMENTS for check=${String(check)}`
+    )
+    assert.equal(state.calls, 0, `expected no fetch for check=${String(check)}`)
+  }
+})
+
+test('decideLike rejects invalid bvid in check mode before fetching', async () => {
+  for (const bvid of ['BV123', 'not-a-bv', 123, '', undefined, null]) {
+    const { state, fetchImpl } = countingFetch()
+    await assert.rejects(
+      () => decideLike({ bvid, check: true, fetchImpl }),
+      (error) =>
+        error.code === 'BAD_ARGUMENTS' &&
+        error.details?.field === 'bvid' &&
+        hasRequestId(error),
+      `expected BAD_ARGUMENTS for check bvid=${String(bvid)}`
+    )
+    assert.equal(state.calls, 0, `expected no check fetch for bvid=${String(bvid)}`)
+  }
+})
+
 test('decideLike dry-run returns a masked form without fetching', async () => {
   for (const [like, expected] of [
     [undefined, 1],
@@ -156,6 +199,21 @@ test('decideLike rejects invalid bvid before fetching', async () => {
       `expected BAD_ARGUMENTS for bvid=${String(bvid)}`
     )
     assert.equal(state.calls, 0, `expected no fetch for bvid=${String(bvid)}`)
+  }
+})
+
+test('decideLike rejects a non-boolean like before fetching', async () => {
+  for (const like of ['false', 'true', 1, 0, null]) {
+    const { state, fetchImpl } = countingFetch()
+    await assert.rejects(
+      () => decideLike({ bvid: BVID, dry: true, cookie: COOKIE, fetchImpl, like }),
+      (error) =>
+        error.code === 'BAD_ARGUMENTS' &&
+        error.details?.field === 'like' &&
+        hasRequestId(error),
+      `expected BAD_ARGUMENTS for like=${String(like)}`
+    )
+    assert.equal(state.calls, 0, `expected no fetch for like=${String(like)}`)
   }
 })
 
@@ -283,6 +341,21 @@ test('dealFavorite rejects invalid aid and mediaId before fetching', async () =>
   }
 })
 
+test('dealFavorite rejects a non-boolean add before fetching', async () => {
+  for (const add of ['false', 'true', 1, 0, null]) {
+    const { state, fetchImpl } = countingFetch()
+    await assert.rejects(
+      () => dealFavorite({ aid: AID, mediaId: MEDIA_ID, dry: true, cookie: COOKIE, fetchImpl, add }),
+      (error) =>
+        error.code === 'BAD_ARGUMENTS' &&
+        error.details?.field === 'add' &&
+        hasRequestId(error),
+      `expected BAD_ARGUMENTS for add=${String(add)}`
+    )
+    assert.equal(state.calls, 0, `expected no fetch for add=${String(add)}`)
+  }
+})
+
 test('dealFavorite maps non-zero codes to FAVORITE_FAILED', async () => {
   const { requests, fetchImpl } = stubFetch({ code: -400, message: 'bad request' })
   await assert.rejects(
@@ -379,6 +452,21 @@ test('modifyFollow rejects invalid fid before fetching', async () => {
       `expected BAD_ARGUMENTS for fid=${String(fid)}`
     )
     assert.equal(state.calls, 0, `expected no fetch for fid=${String(fid)}`)
+  }
+})
+
+test('modifyFollow rejects a non-boolean follow before fetching', async () => {
+  for (const follow of ['false', 'true', 1, 0, null]) {
+    const { state, fetchImpl } = countingFetch()
+    await assert.rejects(
+      () => modifyFollow({ fid: FID, dry: true, cookie: COOKIE, fetchImpl, follow }),
+      (error) =>
+        error.code === 'BAD_ARGUMENTS' &&
+        error.details?.field === 'follow' &&
+        hasRequestId(error),
+      `expected BAD_ARGUMENTS for follow=${String(follow)}`
+    )
+    assert.equal(state.calls, 0, `expected no fetch for follow=${String(follow)}`)
   }
 })
 

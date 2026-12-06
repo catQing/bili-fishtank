@@ -1,6 +1,6 @@
 import { BiliError, newRequestId } from '@fishtank/shared'
 import { requestJson } from '../http-client.js'
-import { assertWriteMode, requireCsrf, requestWrite } from './write-utils.js'
+import { assertOptionalBoolean, assertWriteMode, requireCsrf, requestWrite } from './write-utils.js'
 import { requirePositiveId } from '../validate.js'
 
 const DEAL_URL = 'https://api.bilibili.com/x/v3/fav/resource/deal'
@@ -12,6 +12,7 @@ export async function dealFavorite({ aid, mediaId, add = true, dry, go, cookie, 
   let csrf
   try {
     assertWriteMode(dry, go)
+    assertOptionalBoolean(add, 'add')
     normalizedAid = requirePositiveId(aid, 'aid')
     normalizedMediaId = requirePositiveId(mediaId, 'mediaId')
     csrf = requireCsrf(cookie)

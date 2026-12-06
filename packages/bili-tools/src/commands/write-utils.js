@@ -1,5 +1,13 @@
 import { BiliError } from '@fishtank/shared'
 
+// 可选布尔参数：undefined 表示未指定，其余非 boolean 一律视为调用方传错。
+export function assertOptionalBoolean(value, field) {
+  if (value !== undefined && typeof value !== 'boolean') {
+    throw new BiliError('BAD_ARGUMENTS', `${field} 必须是布尔值`, { details: { field } })
+  }
+  return value
+}
+
 export function assertWriteMode(dry, go) {
   const valid = (value) => value === undefined || typeof value === 'boolean'
   if (!valid(dry) || !valid(go)) {

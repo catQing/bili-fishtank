@@ -1,6 +1,6 @@
 import { BiliError, newRequestId } from '@fishtank/shared'
 import { requestJson } from '../http-client.js'
-import { assertWriteMode, requireCsrf, requestWrite } from './write-utils.js'
+import { assertOptionalBoolean, assertWriteMode, requireCsrf, requestWrite } from './write-utils.js'
 import { requirePositiveId } from '../validate.js'
 
 const MODIFY_URL = 'https://api.bilibili.com/x/relation/modify'
@@ -11,6 +11,7 @@ export async function modifyFollow({ fid, follow = true, dry, go, cookie, fetchI
   let csrf
   try {
     assertWriteMode(dry, go)
+    assertOptionalBoolean(follow, 'follow')
     normalizedFid = requirePositiveId(fid, 'fid')
     csrf = requireCsrf(cookie)
   } catch (error) {

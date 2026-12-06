@@ -71,6 +71,8 @@ export function apply(ctx, options = {}) {
     postsDay: todayInShanghai(Date.now()),
     lastPostAt: 0,
     lastProactivePromptAt: 0,
+    lastBrowseAt: 0,
+    lastWatched: null,
     lastMemoryExtractAt: 0,
     lastForgetAt: 0,
     lastDiaryAt: 0,
@@ -140,6 +142,19 @@ export function apply(ctx, options = {}) {
     const status = await runBili(['auth', 'status'])
     if (status?.ok && status.data?.mid !== undefined) ownerUid = String(status.data.mid)
     return ownerUid
+  }
+
+  async function maybeBrowse(now) {
+    if (config.browseEnabled === false || !runBili) return
+    if (now - (life.lastBrowseAt ?? 0) < config.browseMs) return
+    const result = await runBili(['popular', '--ps', '20'])
+    life.lastBrowseAt = now
+    if (result?.ok && Array.isArray(result.data?.videos) && result.data.videos.length > 0) {
+      const video = result.data.videos[Math.floor(Math.random() * result.data.videos.length)]
+      life.lastWatched = { ...video, watchedAt: now }
+      logger(`[character-host] 刚看了《${video.title}》`)
+    }
+    writeJsonAtomic(paths.life, life)
   }
 
   async function maybeExtractMemory(now) {
@@ -286,6 +301,7 @@ export function apply(ctx, options = {}) {
     tickMs: config.ingestMs,
     onTick: async (now) => {
       if (!readers) return
+      await maybeBrowse(now)
       const uid = await resolveOwnerUid()
       if (!uid) {
         if (!warnedOwner) logger('[character-host] 无法确定 ownerUid，事件轮询暂停')
@@ -342,9 +358,14 @@ export function apply(ctx, options = {}) {
 
       const [memories, memes] = await Promise.all([memoryStore.list(), memeStore.list()])
       const memeLines = memeContext(memes)
+      const watched = life.lastWatched && now - (life.lastWatched.watchedAt ?? 0) < 12 * 3600000
+        ? life.lastWatched
+        : null
       const response = await session.prompt(buildProactivePrompt({
-        kind: 'daily',
-        moment: '夜里醒了一下',
+        kind: watched ? '观后感' : 'daily',
+        moment: watched
+          ? `刚看了《${watched.title}》${watched.desc ? `：${watched.desc}` : ''}`
+          : '夜里醒了一下',
         state: JSON.stringify(life.mood),
         memories: memories
           .filter((memory) => memory.status === 'active')

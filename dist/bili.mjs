@@ -9361,6 +9361,56 @@ async function readVideoComments({ bvid, sort = "hot", ps = 30, pn = 1, cookie, 
   return { ok: true, code: 0, message: "OK", requestId, data: { aid, events, skipped } };
 }
 
+// packages/bili-tools/src/commands/popular.js
+function normalizeVideo(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const bvid = String(raw.bvid ?? "").trim();
+  if (!bvid) return null;
+  return {
+    bvid,
+    aid: raw.aid === void 0 || raw.aid === null ? null : String(raw.aid),
+    title: String(raw.title ?? "").trim(),
+    desc: String(raw.desc ?? "").trim(),
+    owner: {
+      mid: raw.owner?.mid === void 0 ? null : String(raw.owner.mid),
+      name: String(raw.owner?.name ?? "").trim()
+    },
+    duration: Number.isFinite(Number(raw.duration)) ? Number(raw.duration) : null,
+    pubdate: Number.isFinite(Number(raw.pubdate)) ? Number(raw.pubdate) : null,
+    view: Number.isFinite(Number(raw.stat?.view)) ? Number(raw.stat.view) : null
+  };
+}
+async function readPopular({ ps = 20, pn = 1, cookie, fetchImpl = fetch } = {}) {
+  if (!Number.isInteger(ps) || ps < 1 || ps > 50) {
+    throw new BiliError("BAD_ARGUMENTS", `ps \u5FC5\u987B\u662F 1-50 \u7684\u6574\u6570\uFF1A${String(ps)}`, { details: { field: "ps" } });
+  }
+  if (!Number.isInteger(pn) || pn < 1) {
+    throw new BiliError("BAD_ARGUMENTS", `pn \u5FC5\u987B\u662F\u5927\u4E8E\u7B49\u4E8E 1 \u7684\u6574\u6570\uFF1A${String(pn)}`, { details: { field: "pn" } });
+  }
+  const requestId = newRequestId();
+  let payload;
+  try {
+    payload = await requestJson({
+      url: "https://api.bilibili.com/x/web-interface/popular",
+      params: { ps, pn },
+      cookie,
+      fetchImpl
+    });
+  } catch (error) {
+    if (error && typeof error === "object" && !error.requestId) error.requestId = requestId;
+    throw error;
+  }
+  if (payload?.code !== 0) {
+    const error = new BiliError("POPULAR_FAILED", `\u70ED\u95E8\u89C6\u9891\u8BFB\u53D6\u5931\u8D25\uFF1A${payload?.code ?? "null"} ${payload?.message ?? ""}`, {
+      details: { code: payload?.code ?? null, message: payload?.message ?? null }
+    });
+    error.requestId = requestId;
+    throw error;
+  }
+  const videos = (Array.isArray(payload.data?.list) ? payload.data.list : []).map(normalizeVideo).filter(Boolean);
+  return { ok: true, code: 0, message: "OK", requestId, data: { videos } };
+}
+
 // packages/bili-tools/src/commands/read-utils.js
 async function requestWithRequestId2(params, requestId) {
   try {
@@ -10024,6 +10074,7 @@ var USAGE = [
   "\u547D\u4EE4:",
   "  auth [status|login]             \u67E5\u770B\u767B\u5F55\u72B6\u6001\uFF0C\u6216\u626B\u7801\u767B\u5F55",
   "  comments <bvid>                 \u8BFB\u53D6\u89C6\u9891\u8BC4\u8BBA (--sort hot|time --ps --pn)",
+  "  popular                         \u8BFB\u53D6\u70ED\u95E8\u89C6\u9891 (--ps --pn)",
   "  thread                          \u8BFB\u53D6\u697C\u4E2D\u697C (--oid --root --type --bvid --ps --pn)",
   "  dynamic-comments <dynamicId>    \u8BFB\u53D6\u52A8\u6001\u8BC4\u8BBA (--type --sort --ps --pn)",
   "  dm                              --sessions | --messages --talker <id>",
@@ -10043,6 +10094,7 @@ var USAGE = [
 var COMMANDS = /* @__PURE__ */ new Set([
   "auth",
   "comments",
+  "popular",
   "thread",
   "dynamic-comments",
   "dm",
@@ -10174,6 +10226,14 @@ ${USAGE}`);
   const cookie = cookieHeader(readCredentials(cookieFile));
   if (command === "auth") {
     outputJson(io, await authStatus({ cookie }));
+    return 0;
+  }
+  if (command === "popular") {
+    outputJson(io, await readPopular({
+      ps: integerFlag(flags.ps),
+      pn: integerFlag(flags.pn),
+      cookie
+    }));
     return 0;
   }
   if (command === "comments") {

@@ -4,6 +4,7 @@ import { CRED_PATH, readCredentials, cookieHeader, writeCredentials } from './cr
 import { authStatus } from './commands/auth.js'
 import { startQrLogin, renderQrToTerminal, pollQrLogin } from './commands/qr-login.js'
 import { readVideoComments } from './commands/comments.js'
+import { readPopular } from './commands/popular.js'
 import { readThread } from './commands/thread.js'
 import { readDynamicComments } from './commands/dynamic-comments.js'
 import { listSessions, readMessages } from './commands/dm.js'
@@ -19,6 +20,7 @@ const USAGE = [
   '命令:',
   '  auth [status|login]             查看登录状态，或扫码登录',
   '  comments <bvid>                 读取视频评论 (--sort hot|time --ps --pn)',
+  '  popular                         读取热门视频 (--ps --pn)',
   '  thread                          读取楼中楼 (--oid --root --type --bvid --ps --pn)',
   '  dynamic-comments <dynamicId>    读取动态评论 (--type --sort --ps --pn)',
   '  dm                              --sessions | --messages --talker <id>',
@@ -39,6 +41,7 @@ const USAGE = [
 const COMMANDS = new Set([
   'auth',
   'comments',
+  'popular',
   'thread',
   'dynamic-comments',
   'dm',
@@ -181,6 +184,14 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
 
   if (command === 'auth') {
     outputJson(io, await authStatus({ cookie }))
+    return 0
+  }
+  if (command === 'popular') {
+    outputJson(io, await readPopular({
+      ps: integerFlag(flags.ps),
+      pn: integerFlag(flags.pn),
+      cookie
+    }))
     return 0
   }
   if (command === 'comments') {

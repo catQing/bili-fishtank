@@ -8,6 +8,8 @@
   "tickMs": 600000,
   "dailyMax": 1,
   "proactive": true,
+  "browseEnabled": true,
+  "browseMs": 3600000,
   "memoryEnabled": true,
   "memoryExtractMs": 600000,
   "forgetMs": 86400000,

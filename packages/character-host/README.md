@@ -13,6 +13,7 @@
 - `engine/dispatcher.js`：评论/动态 dry-run → 发送 → Outbox 回执
 - `engine/scheduler.js` + `engine/proactive.js`：不重叠 tick、每日上限、主动动态
 - `engine/ingest.js`：通过 `bili` CLI 轮询指定视频评论和私信会话
+- 生活流：按 `browseMs` 读取热门视频，记录 `lastWatched` 作为主动动态素材（观后感）
 - `engine/pipeline.js`：Inbox → Reducer → 分类/好感 → 提示词 → reply/skip → 发送
 - `memory/`：逐字引用校验、记忆存储/去重、关键词召回、提取、日记、三阶段遗忘
 - `memory/embedding.js`：SiliconFlow BGE-M3 embedding + BGE-Reranker-v2-M3

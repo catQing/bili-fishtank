@@ -17,13 +17,20 @@ export function apply(ctx) {
   }
 
   const session = createDshSession({ controller: ctx.sessionController, sessionId: 'her' })
-  const life = readJson(paths.life, {
+  const defaults = {
     ...initialLifeState(),
     postsToday: 0,
     lastPostAt: 0,
     lastProactivePromptAt: 0,
     paused: false
-  })
+  }
+  const stored = readJson(paths.life, {})
+  const life = {
+    ...defaults,
+    ...stored,
+    mood: { ...defaults.mood, ...(stored.mood ?? {}) },
+    baseline: { ...defaults.baseline, ...(stored.baseline ?? {}) }
+  }
 
   const scheduler = createScheduler({
     tickMs: 600000,

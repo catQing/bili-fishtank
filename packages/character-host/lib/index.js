@@ -29,6 +29,7 @@ import { createMemeStore } from '../src/meme/store.js'
 import { statisticalCandidates } from '../src/meme/filter.js'
 import { memeInferencePrompt, parseMemeInference } from '../src/meme/mine.js'
 import { memeContext } from '../src/meme/inject.js'
+import { createUpdateChecker } from '../src/engine/update-check.js'
 
 function cliReaders(runBili) {
   return {
@@ -94,6 +95,8 @@ export function apply(ctx, options = {}) {
     mood: { ...defaults.mood, ...(stored.mood ?? {}) },
     baseline: { ...defaults.baseline, ...(stored.baseline ?? {}) }
   }
+  const currentVersion = options.version ?? JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+  const updateChecker = createUpdateChecker({ currentVersion })
   let users = readUsers(paths.users)
   const session = createDshSession({
     controller: ctx.sessionController,
@@ -200,9 +203,15 @@ export function apply(ctx, options = {}) {
           memes: memes.length,
           lastWatched: life.lastWatched,
           sessionId: session.sessionId,
+          version: currentVersion,
           configPath: paths.config
         }
       })
+    })
+
+    register('/bili-fishtank/update-check', async (req, res) => {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
+      sendJson(res, 200, { ok: true, data: await updateChecker.check() })
     })
 
     register('/bili-fishtank/config', async (req, res) => {

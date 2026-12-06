@@ -17,6 +17,7 @@ import { readJson, writeJsonAtomic } from '../src/store/json-store.js'
 import { readUsers, writeUser } from '../src/store/users.js'
 import { readConfig, DEFAULT_CONFIG, publicConfig, sanitizeConfigPatch } from '../src/config.js'
 import { loadPersona } from '../src/persona.js'
+import { createAllLog } from '../src/logger.js'
 import { paths } from '../src/paths.js'
 import { createMemoryStore } from '../src/memory/store.js'
 import { extractPrompt, parseMemoryCandidates } from '../src/memory/extract.js'
@@ -63,7 +64,7 @@ function todayInShanghai(now) {
 export const inject = ['sessionController', 'webServer']
 
 export function apply(ctx, options = {}) {
-  const logger = typeof ctx?.logger?.info === 'function'
+  const consoleLog = typeof ctx?.logger?.info === 'function'
     ? (message) => ctx.logger.info(message)
     : () => {}
 
@@ -77,6 +78,12 @@ export function apply(ctx, options = {}) {
     fallback: config.identity && config.identity !== DEFAULT_CONFIG.identity ? config.identity : ''
   })
   config.identity = persona
+  const allLog = createAllLog({ file: paths.log, enabled: config.logEnabled })
+  const logger = (message, data) => {
+    allLog.info(message, data)
+    consoleLog(message)
+  }
+  allLog.info('[character-host] plugin applied', { version: options.version ?? 'unknown' })
   if (!options.config && !fs.existsSync(paths.config)) {
     writeJsonAtomic(paths.config, { ...DEFAULT_CONFIG, siliconflowApiKey: '' })
   }
@@ -228,7 +235,9 @@ export function apply(ctx, options = {}) {
           sessionId: session.sessionId,
           version: currentVersion,
           configPath: paths.config,
-          personaPath: paths.persona
+          personaPath: paths.persona,
+          logPath: paths.log,
+          logEnabled: allLog.enabled
         }
       })
     })
@@ -313,6 +322,8 @@ export function apply(ctx, options = {}) {
       if (!parsed.ok) return sendJson(res, 400, { ok: false, message: parsed.errors.join('；'), errors: parsed.errors })
       writeJsonAtomic(paths.config, parsed.config)
       Object.assign(config, parsed.config)
+      allLog.setEnabled(config.logEnabled)
+      allLog.info('[character-host] config updated', { fields: Object.keys(body) })
       apiKey = config.siliconflowApiKey
       if (apiKey && !vectorStorePromise) vectorStorePromise = openVectorStore(paths.vectors)
       if (!apiKey) vectorStorePromise = null
@@ -373,7 +384,7 @@ export function apply(ctx, options = {}) {
           desc: video.desc,
           watchedAt: now
         }].slice(-50)
-        logger(`[character-host] 自己挑了《${video.title}》来看`)
+        logger('[character-host] picked video', { bvid: video.bvid, title: video.title, category: video.category, interests: life.interests })
         try {
           const comments = await runBili(['comments', video.bvid, '--sort', 'hot', '--ps', '20', '--pn', '1'])
           let observed = 0
@@ -414,7 +425,7 @@ export function apply(ctx, options = {}) {
     const parsed = parseInterests(await extractText(await promptSession(prompt)))
     if (parsed.ok) {
       life.interests = parsed.interests
-      logger(`[character-host] 她自己更新了兴趣：${parsed.interests.join('、')}`)
+      logger('[character-host] interests updated', { interests: parsed.interests })
     }
     life.lastInterestUpdateAt = now
     writeJsonAtomic(paths.life, life)
@@ -588,7 +599,7 @@ export function apply(ctx, options = {}) {
         readMessages: readers.readMessages,
         logger
       })
-      if (polled.errors.length > 0) logger(`[character-host] 轮询错误 ${polled.errors.length} 个`)
+      logger('[character-host] poll', polled)
 
       const [memories, memes] = await Promise.all([memoryStore.list(), memeStore.list()])
       const result = await processInbox({

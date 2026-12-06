@@ -39,6 +39,7 @@ cp packages/character-host/config.example.json ~/.dsh/whale-bili/config.json
 - `autonomousRepliesPerDay`：每天最多考虑主动回复几条评论；0 表示只观察
 - `autonomousReplyGapMs`：两次主动评论的最小间隔
 - `dmEnabled`：是否轮询私信会话
+- `logEnabled`：调试日志开关；开启后写入 `~/.dsh/whale-bili/logs/all.log`（JSONL，5MB 轮转，凭据脱敏）
 - `ingestMs` / `tickMs`：轮询与主动动态 tick 间隔
 - `proactive`：是否允许主动发动态
 

@@ -192,11 +192,13 @@ export async function processInbox({
 
     try {
       prompted += 1
+      logger('[character-host] prompt sent', { eventId: event.eventId, uid, prompt })
       const response = await session.prompt(prompt)
       const text = await extractText(response)
+      logger('[character-host] model response', { eventId: event.eventId, text })
       const decision = parseReplyDecision(jsonSlice(text))
       if (!decision.ok) {
-        logger(`[character-host] 回复 JSON 不合法: ${decision.reason}`)
+        logger('[character-host] 回复 JSON 不合法', { eventId: event.eventId, reason: decision.reason })
       } else if (decision.value.action === 'reply') {
         if (event.target?.kind === 'video') {
           if (dispatcher) {
@@ -209,7 +211,7 @@ export async function processInbox({
               type: event.target.type ?? 1
             })
             if (result?.ok) replies += 1
-            else logger(`[character-host] 评论发送失败: ${result?.code ?? 'UNKNOWN'}`)
+            else logger('[character-host] 评论发送失败', { eventId: event.eventId, result })
           } else {
             logger('[character-host] 未配置 dispatcher，跳过评论发送')
           }
@@ -220,7 +222,7 @@ export async function processInbox({
               replies += 1
               state.life.dmRepliesToday = (state.life.dmRepliesToday ?? 0) + 1
             } else {
-              logger(`[character-host] 私信发送失败: ${result?.code ?? 'UNKNOWN'}`)
+              logger('[character-host] 私信发送失败', { eventId: event.eventId, result })
             }
           } else {
             logger('[character-host] 未配置 dispatcher，跳过私信发送')
@@ -233,7 +235,7 @@ export async function processInbox({
       processed += 1
       persist?.(state)
     } catch (error) {
-      logger(`[character-host] 处理事件失败 ${event.eventId}: ${error?.message ?? error}`)
+      logger('[character-host] 处理事件失败', { eventId: event.eventId, error: String(error?.message ?? error) })
     }
   }
 

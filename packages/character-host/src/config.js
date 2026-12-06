@@ -7,6 +7,7 @@ export const DEFAULT_CONFIG = {
   ownerUid: '',
   watchBvids: [],
   dmEnabled: true,
+  logEnabled: false,
   dmReplyEnabled: true,
   dmReplyDailyMax: 10,
   dmSessions: 5,
@@ -39,7 +40,7 @@ export const DEFAULT_CONFIG = {
 
 const UID = /^\d{1,20}$/
 const BVID = /^BV[0-9A-Za-z]{10}$/
-const BOOLEAN_KEYS = ['proactive', 'browseEnabled', 'memoryEnabled', 'diaryEnabled', 'memeEnabled', 'dmEnabled', 'dmReplyEnabled']
+const BOOLEAN_KEYS = ['proactive', 'browseEnabled', 'memoryEnabled', 'diaryEnabled', 'memeEnabled', 'dmEnabled', 'dmReplyEnabled', 'logEnabled']
 const NUMBER_KEYS = {
   ingestMs: [30000, 3600000],
   tickMs: [60000, 3600000],

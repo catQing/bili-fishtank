@@ -6,6 +6,7 @@
   "dmSessions": 5,
   "ingestMs": 120000,
   "tickMs": 600000,
+  "sessionTimeoutMs": 120000,
   "dailyMax": 1,
   "proactive": true,
   "browseEnabled": true,

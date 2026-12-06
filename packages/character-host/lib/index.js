@@ -96,6 +96,7 @@ export function apply(ctx, options = {}) {
       writeJsonAtomic(paths.life, life)
     }
   })
+  const promptSession = (text) => session.prompt(text, AbortSignal.timeout(config.sessionTimeoutMs))
 
   const inbox = createInbox(path.dirname(paths.inbox))
   const outbox = createOutbox(path.dirname(paths.outbox))
@@ -184,7 +185,7 @@ export function apply(ctx, options = {}) {
       return
     }
 
-    const response = await session.prompt(extractPrompt(sourceEvents))
+    const response = await promptSession(extractPrompt(sourceEvents))
     const parsed = parseMemoryCandidates(await extractText(response), sourceEvents)
     if (parsed.ok) {
       for (const candidate of parsed.candidates) {
@@ -255,7 +256,7 @@ export function apply(ctx, options = {}) {
       return
     }
 
-    const response = await session.prompt(diaryPrompt(sources, { scope }))
+    const response = await promptSession(diaryPrompt(sources, { scope }))
     const decision = parseDiaryDecision(await extractText(response))
     if (decision.ok && decision.value.action === 'write' && validateDiary(decision.value, sources).ok) {
       const file = scope === 'public' ? paths.diaryPublic : paths.diaryPrivate
@@ -289,7 +290,7 @@ export function apply(ctx, options = {}) {
 
     for (const candidate of candidates) {
       const contexts = comments.filter((comment) => comment.text.includes(candidate.term)).map((comment) => comment.text)
-      const response = await session.prompt(memeInferencePrompt(candidate.term, contexts))
+      const response = await promptSession(memeInferencePrompt(candidate.term, contexts))
       const parsed = parseMemeInference(await extractText(response))
       if (parsed.ok && parsed.value.is_meme === true) {
         await memeStore.upsert({
@@ -372,7 +373,7 @@ export function apply(ctx, options = {}) {
       const watched = life.lastWatched && now - (life.lastWatched.watchedAt ?? 0) < 12 * 3600000
         ? life.lastWatched
         : null
-      const response = await session.prompt(buildProactivePrompt({
+      const response = await promptSession(buildProactivePrompt({
         kind: watched ? '观后感' : 'daily',
         moment: watched
           ? `刚看了《${watched.title}》${watched.desc ? `：${watched.desc}` : ''}`

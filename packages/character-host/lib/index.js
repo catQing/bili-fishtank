@@ -220,7 +220,7 @@ export function apply(ctx, options = {}) {
     sessionId: `${config.sessionId}-preview${sessionMode === 'split' ? '5' : '4'}`
   })
 
-  const characterPromptText = [
+  const legacyPromptText = [
     '[角色系统设定]',
     config.identity,
     '',
@@ -238,7 +238,7 @@ export function apply(ctx, options = {}) {
         name: 'yuexi-character',
         order: 0,
         complete: true,
-        text: characterPromptText
+        text: config.identity
       })
     } catch (error) {
       logger('[character-host] 角色 system prompt 注册失败', {
@@ -253,7 +253,7 @@ export function apply(ctx, options = {}) {
       agent.ctx.systemPrompt.section({
         name: 'character-expression',
         order: 900,
-        text: characterPromptText
+        text: legacyPromptText
       })
     } catch (error) {
       logger('[character-host] legacy system prompt 注册失败', {
@@ -420,6 +420,8 @@ export function apply(ctx, options = {}) {
         memes: [],
         recent: formatDialogue(profile.dialogue).split('\n').filter(Boolean),
         message,
+        omitIdentity: sessionMode === 'split',
+        omitStyle: sessionMode === 'split',
         omitRecent: sessionMode === 'split',
         plain: sessionMode === 'split'
       })

@@ -197,6 +197,8 @@ export async function processInbox({
         .map((meme) => `「${meme.term}」：${meme.meaning}`),
       recent,
       message: event.payload?.text ?? '',
+      omitIdentity: ownerDm,
+      omitStyle: ownerDm,
       omitRecent: ownerDm,
       plain: ownerDm
     })

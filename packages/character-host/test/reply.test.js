@@ -99,9 +99,13 @@ test('owner prompt omits recent history and asks for plain text', () => {
     relationship: '主人',
     recent: ['主人：晚安', '你：晚安'],
     message: '在吗',
+    omitIdentity: true,
+    omitStyle: true,
     omitRecent: true,
     plain: true
   })
+  assert.doesNotMatch(prompt, /\[身份\]/)
+  assert.doesNotMatch(prompt, /\[说话方式\]/)
   assert.doesNotMatch(prompt, /\[最近对话\]/)
   assert.doesNotMatch(prompt, /"action"/)
   assert.match(prompt, /\[怎么回\]/)

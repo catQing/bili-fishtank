@@ -310,6 +310,8 @@ test('split owner DM uses the owner session with a plain prompt', async () => {
   assert.equal(result.replies, 1)
   assert.equal(oneShotCalls, 0)
   assert.equal(sent[0].message, '在呢。')
+  assert.doesNotMatch(ownerPrompt, /\[身份\]/)
+  assert.doesNotMatch(ownerPrompt, /\[说话方式\]/)
   assert.doesNotMatch(ownerPrompt, /\[最近对话\]/)
   assert.doesNotMatch(ownerPrompt, /"action"/)
   assert.match(ownerPrompt, /\[怎么回\]/)

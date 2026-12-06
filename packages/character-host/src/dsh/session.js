@@ -16,9 +16,10 @@ function signalForApi(signal) {
   return signal
 }
 
-export function createDshSession({ controller, sessionId = 'her', onSessionId, cwd, workspaceController } = {}) {
+export function createDshSession({ controller, sessionId = 'her', onSessionId, cwd, workspaceController, waitForAssistant } = {}) {
   let activeId = sessionId
   let created = false
+  let tail = Promise.resolve()
   const inputFor = (text, signal) => ({
     sessionId: activeId,
     mode: 'queue',
@@ -47,31 +48,48 @@ export function createDshSession({ controller, sessionId = 'her', onSessionId, c
     }
   }
 
-  return {
-    async prompt(text, signal) {
+  async function createSession() {
+    let workspaceId
+    if (cwd && typeof workspaceController?.create === 'function') {
       try {
-        return await send(text, signal)
-      } catch (error) {
-        if (created || typeof controller.create !== 'function' || !isMissingSession(error)) throw error
-        let workspaceId
-        if (cwd && typeof workspaceController?.create === 'function') {
-          try {
-            fs.mkdirSync(cwd, { recursive: true })
-            const resolved = await workspaceController.create({ path: cwd })
-            workspaceId = resolved?.workspace?.workspaceId
-          } catch {}
-        }
-        const request = workspaceId
-          ? { sessionId: activeId, workspaceId }
-          : { sessionId: activeId, ...(cwd ? { cwd } : {}) }
-        const handle = await controller.create(request)
-        created = true
-        if (typeof handle?.sessionId === 'string' && handle.sessionId !== '') {
-          activeId = handle.sessionId
-          onSessionId?.(activeId)
-        }
-        return send(text, signal)
-      }
+        fs.mkdirSync(cwd, { recursive: true })
+        const resolved = await workspaceController.create({ path: cwd })
+        workspaceId = resolved?.workspace?.workspaceId
+      } catch {}
+    }
+    const request = workspaceId
+      ? { sessionId: activeId, workspaceId }
+      : { sessionId: activeId, ...(cwd ? { cwd } : {}) }
+    const handle = await controller.create(request)
+    created = true
+    if (typeof handle?.sessionId === 'string' && handle.sessionId !== '') {
+      activeId = handle.sessionId
+      onSessionId?.(activeId)
+    }
+  }
+
+  async function doPrompt(text, signal) {
+    const waiter = waitForAssistant ? waitForAssistant(activeId, signal) : null
+    let accepted
+    try {
+      accepted = await send(text, signal)
+    } catch (error) {
+      if (created || typeof controller.create !== 'function' || !isMissingSession(error)) throw error
+      await createSession()
+      accepted = await send(text, signal)
+    }
+    if (waiter) {
+      const reply = await waiter
+      if (typeof reply === 'string' && reply.trim() !== '') return reply
+    }
+    return accepted
+  }
+
+  return {
+    prompt(text, signal) {
+      const job = tail.then(() => doPrompt(text, signal), () => doPrompt(text, signal))
+      tail = job.catch(() => {})
+      return job
     },
     get sessionId() { return activeId }
   }

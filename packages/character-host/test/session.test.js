@@ -43,6 +43,17 @@ test('DSH adapter prompts the single character session', async () => {
   assert.equal(seenSignal, signal)
 })
 
+test('DSH adapter waits for the assistant event text when provided', async () => {
+  const controller = { async prompt() { return { ok: true, accepted: true } } }
+  const session = createDshSession({
+    controller,
+    sessionId: 'her',
+    waitForAssistant: async () => '{"action":"reply","text":"晚安","reason":"x"}'
+  })
+  const text = await session.prompt('hello')
+  assert.match(text, /"action":"reply"/)
+})
+
 test('DSH adapter supports the SessionFace prompt(content, mode, signal) shape', async () => {
   let seen
   const controller = {

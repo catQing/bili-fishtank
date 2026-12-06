@@ -92,7 +92,8 @@ export function apply(ctx, options = {}) {
     allLog.info('[character-host] sessionController shape', {
       constructor: ctx.sessionController?.constructor?.name ?? null,
       sessionId: ctx.sessionController?.sessionId ?? null,
-      promptLength: ctx.sessionController?.prompt?.length ?? null
+      promptLength: ctx.sessionController?.prompt?.length ?? null,
+      contextOn: typeof ctx.on
     })
   } catch {}
   if (!options.config && !fs.existsSync(paths.config)) {
@@ -141,10 +142,50 @@ export function apply(ctx, options = {}) {
   let updating = false
   let users = readUsers(paths.users)
   const workspaceController = ctx.get?.('workspaceController') ?? ctx.workspaceController
+  const assistantWaiters = new Map()
+  function assistantText(event) {
+    const content = event?.data?.message?.content ?? event?.data?.content
+    if (typeof content === 'string') return content
+    if (Array.isArray(content)) {
+      return content.filter((part) => part?.type === 'text' && typeof part.text === 'string').map((part) => part.text).join('\n')
+    }
+    return ''
+  }
+  const removeSessionEvents = typeof ctx.on === 'function'
+    ? ctx.on('session/event', (session, event) => {
+        if (event?.type !== 'assistant/message') return
+        const id = String(session?.id ?? session?.sessionId ?? session?.header?.id ?? '')
+        const waiter = assistantWaiters.get(id)
+          ?? (assistantWaiters.size === 1 ? [...assistantWaiters.values()][0] : null)
+        if (!waiter) return
+        const text = assistantText(event)
+        if (text.trim() !== '') waiter(text)
+      })
+    : null
+  function waitForAssistant(id, signal) {
+    return new Promise((resolve) => {
+      const key = String(id)
+      let done = false
+      const finish = (value) => {
+        if (done) return
+        done = true
+        assistantWaiters.delete(key)
+        clearTimeout(timer)
+        signal?.removeEventListener?.('abort', abort)
+        resolve(value)
+      }
+      const abort = () => finish(null)
+      const timer = setTimeout(() => finish(null), sessionTimeoutMs)
+      signal?.addEventListener?.('abort', abort, { once: true })
+      assistantWaiters.set(key, finish)
+    })
+  }
+
   const session = createDshSession({
     controller: ctx.sessionController,
     workspaceController,
     cwd: config.sessionCwd,
+    waitForAssistant,
     sessionId: String(
       life.sessionId && life.sessionId !== 'her'
         ? life.sessionId
@@ -891,6 +932,7 @@ export function apply(ctx, options = {}) {
     ingestScheduler.stop()
     proactiveScheduler.stop()
     void stopDmPush()
+    if (typeof removeSessionEvents === 'function') removeSessionEvents()
     for (const dispose of apiDisposers) dispose()
   })
   ctx.provide?.('characterHost', { session, ingestScheduler, proactiveScheduler, config })

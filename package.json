@@ -4,7 +4,8 @@
   "type": "module",
   "workspaces": ["packages/*"],
   "scripts": {
-    "test": "node --test packages/*/test/*.test.js"
+    "test": "node --test packages/*/test/*.test.js",
+    "bili": "node packages/bili-tools/bin/bili.mjs"
   },
   "engines": { "node": ">=22.13.0" }
 }

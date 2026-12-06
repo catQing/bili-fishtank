@@ -13,7 +13,7 @@
 - `engine/dispatcher.js`：评论/动态 dry-run → 发送 → Outbox 回执
 - `engine/scheduler.js` + `engine/proactive.js`：不重叠 tick、每日上限、主动动态
 - `engine/ingest.js`：通过 `bili` CLI 轮询指定视频评论和私信会话
-- 生活流：按 `browseMs` 自己刷热门、按 `interests` 挑视频、读评论（只观察不回复），记录 `lastWatched` 作为观后感素材
+- 生活流：按 `browseMs` 自己刷热门、按自己总结的兴趣挑视频，读评论并在每日预算内决定是否互动，记录 `lastWatched` 作为观后感素材
 - `engine/pipeline.js`：Inbox → Reducer → 分类/好感 → 提示词 → reply/skip → 发送
 - `memory/`：逐字引用校验、记忆存储/去重、关键词召回、提取、日记、三阶段遗忘
 - `memory/embedding.js`：SiliconFlow BGE-M3 embedding + BGE-Reranker-v2-M3
@@ -35,8 +35,9 @@ cp packages/character-host/config.example.json ~/.dsh/whale-bili/config.json
 
 - `selfUid`：月汐自己的 B 站 UID，用于过滤自己发的评论/私信；留空时用 `bili auth status` 自动获取
 - `ownerUid`：主人 UID，用于「主人优先回复」和关系记忆；与 `selfUid` 分开
-- `interests`：她自己挑视频用的兴趣词；留空则随机探索
-- `watchBvids`：可选的“允许回复评论区”白名单；留空也能自己刷视频和看评论
+- 她的兴趣不写在配置里：系统每天根据她真实看过的视频，由她自己总结并更新 `life.json` 的 `interests`；设置页只读展示
+- `autonomousRepliesPerDay`：每天最多考虑主动回复几条评论；0 表示只观察
+- `autonomousReplyGapMs`：两次主动评论的最小间隔
 - `dmEnabled`：是否轮询私信会话
 - `ingestMs` / `tickMs`：轮询与主动动态 tick 间隔
 - `proactive`：是否允许主动发动态

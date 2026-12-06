@@ -8,6 +8,8 @@ import { recallMemories } from '../memory/notes.js'
 import { driftMood, applyMoodImpact } from './mood.js'
 import { isQuietHours } from './night-plan.js'
 
+const SHANGHAI_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' })
+
 function jsonSlice(text) {
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
@@ -99,6 +101,30 @@ export async function processInbox({
       processed += 1
       persist?.(state)
       continue
+    }
+
+    const autonomous = event.payload?.autonomous === true
+    if (autonomous && classification.intent !== 'owner') {
+      const day = SHANGHAI_DAY.format(new Date(now))
+      if (state.life.engagementDay !== day) {
+        state.life.engagementDay = day
+        state.life.autonomousRepliesToday = 0
+      }
+      const watched = state.life.lastWatched
+      const fresh = watched
+        && event.target?.kind === 'video'
+        && watched.bvid === event.target.bvid
+        && now - (watched.watchedAt ?? 0) < 3 * 3600000
+      const cap = Number(config.autonomousRepliesPerDay ?? 5)
+      const gap = now - (state.life.lastAutonomousReplyAt ?? 0) < Number(config.autonomousReplyGapMs ?? 1800000)
+      if (!fresh || (state.life.autonomousRepliesToday ?? 0) >= cap || gap) {
+        remember(event.eventId)
+        processed += 1
+        persist?.(state)
+        continue
+      }
+      state.life.autonomousRepliesToday = (state.life.autonomousRepliesToday ?? 0) + 1
+      state.life.lastAutonomousReplyAt = now
     }
 
     const muted = profile.ignoreUntil !== null && profile.ignoreUntil > now

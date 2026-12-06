@@ -7,7 +7,6 @@ test('sanitizeConfigPatch normalizes valid fields', () => {
     ownerUid: '504642829',
     selfUid: '',
     watchBvids: 'BV1Mr1ezGEva, BV1Mr1ezGEva',
-    interests: '鲸鱼, 海洋',
     proactive: false,
     maxReplyPrompts: 4,
     siliconflowApiKey: 'sk-test'
@@ -15,7 +14,6 @@ test('sanitizeConfigPatch normalizes valid fields', () => {
   assert.equal(result.ok, true)
   assert.equal(result.config.ownerUid, '504642829')
   assert.deepEqual(result.config.watchBvids, ['BV1Mr1ezGEva'])
-  assert.deepEqual(result.config.interests, ['鲸鱼', '海洋'])
   assert.equal(result.config.proactive, false)
   assert.equal(result.config.maxReplyPrompts, 4)
   assert.equal(result.config.siliconflowApiKey, 'sk-test')

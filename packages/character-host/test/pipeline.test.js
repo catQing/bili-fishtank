@@ -155,6 +155,42 @@ test('owner messages bypass the mood-based quiet gate', async () => {
   assert.equal(prompts, 1)
 })
 
+test('autonomous comments are eligible when the video was just watched', async () => {
+  let prompts = 0
+  const life = initialLifeState()
+  life.lastWatched = { bvid: 'BV1Mr1ezGEva', title: 'x', watchedAt: NOW }
+  const result = await processInbox({
+    inbox: memoryInbox([event({ eventId: 'auto1', payload: { text: '这个视频真好看', autonomous: true } })]),
+    life,
+    users: {},
+    session: { prompt: async () => { prompts += 1; return '{"action":"skip","reason":"x"}' } },
+    dispatcher: null,
+    config,
+    now: NOW,
+    random: () => 0
+  })
+  assert.equal(prompts, 1)
+  assert.equal(result.life.autonomousRepliesToday, 1)
+  assert.equal(result.life.lastAutonomousReplyAt, NOW)
+})
+
+test('autonomous comments are ignored for a video that is no longer current', async () => {
+  let prompts = 0
+  const life = initialLifeState()
+  life.lastWatched = { bvid: 'BV_other', title: 'x', watchedAt: NOW }
+  await processInbox({
+    inbox: memoryInbox([event({ eventId: 'auto2', payload: { text: '这个视频真好看', autonomous: true } })]),
+    life,
+    users: {},
+    session: { prompt: async () => { prompts += 1; return '{"action":"skip","reason":"x"}' } },
+    dispatcher: null,
+    config,
+    now: NOW,
+    random: () => 0
+  })
+  assert.equal(prompts, 0)
+})
+
 test('observed comments update state without triggering a reply', async () => {
   let prompts = 0
   const result = await processInbox({

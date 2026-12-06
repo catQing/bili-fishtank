@@ -1,0 +1,125 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createDshSession } from '../src/dsh/session.js'
+import { createDispatcher } from '../src/engine/dispatcher.js'
+
+function createOutbox() {
+  const rows = []
+  return {
+    rows,
+    async list() { return rows },
+    async add(effect) {
+      const id = `eff_${rows.length + 1}`
+      rows.push({ id, ...effect, status: 'pending' })
+      return id
+    },
+    async mark(id, status, extra = {}) {
+      const row = rows.find((item) => item.id === id)
+      Object.assign(row, { status, ...extra })
+      return row
+    }
+  }
+}
+
+test('DSH adapter prompts the single character session', async () => {
+  let seen
+  let seenSignal
+  const signal = new AbortController().signal
+  const controller = {
+    prompt: async (input, passedSignal) => {
+      seen = input
+      seenSignal = passedSignal
+      return { ok: true }
+    }
+  }
+  const session = createDshSession({ controller, sessionId: 'her' })
+  await session.prompt('hello', signal)
+  assert.equal(seen.sessionId, 'her')
+  assert.equal(seen.mode, 'queue')
+  assert.deepEqual(seen.content, [{ type: 'text', text: 'hello' }])
+  assert.equal(seenSignal, signal)
+})
+
+test('dispatcher stops after a failed dry-run', async () => {
+  const calls = []
+  const outbox = createOutbox()
+  const dispatcher = createDispatcher({
+    runBili: async (args) => {
+      calls.push(args)
+      return { ok: false, code: 'DRY_FAILED', message: 'dry', requestId: 'r1' }
+    },
+    outbox
+  })
+
+  const result = await dispatcher.sendComment({ oid: '1', message: 'hi' })
+  assert.equal(result.ok, false)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].at(-1), '--dry')
+  assert.equal(outbox.rows.length, 0)
+})
+
+test('dispatcher sends a comment with thread fields and records the receipt', async () => {
+  const calls = []
+  const outbox = createOutbox()
+  const dispatcher = createDispatcher({
+    runBili: async (args) => {
+      calls.push(args)
+      return args.includes('--dry')
+        ? { ok: true, code: 0, data: {}, requestId: 'dry' }
+        : { ok: true, code: 0, data: { rpid: '322299281793' }, requestId: 'send' }
+    },
+    outbox
+  })
+
+  const result = await dispatcher.sendComment({
+    oid: '117710809734696',
+    bvid: 'BV1Mr1ezGEva',
+    message: '晚安',
+    root: '0',
+    parent: '0',
+    type: 1
+  })
+
+  assert.equal(result.data.rpid, '322299281793')
+  assert.equal(calls.length, 2)
+  assert.equal(calls[1].at(-1), '--go')
+  for (const flag of ['--oid', '--bvid', '--message', '--root', '--parent', '--type']) {
+    assert.ok(calls[0].includes(flag), flag)
+  }
+  assert.equal(outbox.rows.length, 1)
+  assert.equal(outbox.rows[0].type, 'SendComment')
+  assert.equal(outbox.rows[0].status, 'sent')
+  assert.equal(outbox.rows[0].receipt, '322299281793')
+})
+
+test('dispatcher marks a failed send without touching requestId', async () => {
+  const outbox = createOutbox()
+  const dispatcher = createDispatcher({
+    runBili: async (args) => args.includes('--dry')
+      ? { ok: true, code: 0, data: {}, requestId: 'dry' }
+      : { ok: false, code: 'COMMENT_FAILED', message: 'nope', requestId: 'req_send' },
+    outbox
+  })
+
+  const result = await dispatcher.sendComment({ oid: '1', message: 'hi' })
+  assert.equal(result.code, 'COMMENT_FAILED')
+  assert.equal(outbox.rows[0].status, 'failed')
+  assert.equal(outbox.rows[0].code, 'COMMENT_FAILED')
+  assert.equal(outbox.rows[0].id, 'eff_1')
+})
+
+test('dispatcher posts a dynamic and records its id', async () => {
+  const outbox = createOutbox()
+  const dispatcher = createDispatcher({
+    runBili: async (args) => args.includes('--dry')
+      ? { ok: true, code: 0, data: {}, requestId: 'dry' }
+      : { ok: true, code: 0, data: { dynamic_id_str: '9007199254740993' }, requestId: 'send' },
+    outbox
+  })
+
+  const result = await dispatcher.postDynamic({ text: '鱼缸今天有点冷' })
+  assert.equal(result.data.dynamic_id_str, '9007199254740993')
+  assert.equal(outbox.rows[0].type, 'PostDynamic')
+  assert.equal(outbox.rows[0].status, 'sent')
+  assert.equal(outbox.rows[0].receipt, '9007199254740993')
+})

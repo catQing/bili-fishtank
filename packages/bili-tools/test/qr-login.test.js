@@ -110,6 +110,7 @@ test('pollQrLogin retries after a transient network error', async () => {
 test('pollQrLogin retries after an aborted request before the deadline', async () => {
   let calls = 0
   const fetchImpl = (url, init) => {
+    assert.ok(init.signal instanceof AbortSignal)
     calls += 1
     if (calls === 1) {
       return new Promise((resolve, reject) => {
@@ -131,15 +132,21 @@ test('pollQrLogin retries after an aborted request before the deadline', async (
   assert.ok(Date.now() - started < 500)
 })
 
-test('pollQrLogin times out without hanging when every request stalls', async () => {
-  const fetchImpl = (url, init) => new Promise((resolve, reject) => {
-    const onAbort = () => reject(new DOMException('This operation was aborted', 'AbortError'))
-    if (init.signal.aborted) onAbort()
-    else init.signal.addEventListener('abort', onAbort, { once: true })
-  })
+test('pollQrLogin times out without hanging when every request stalls', { timeout: 1000 }, async () => {
+  let calls = 0
+  const fetchImpl = (url, init) => {
+    assert.ok(init.signal instanceof AbortSignal)
+    calls += 1
+    return new Promise((resolve, reject) => {
+      const onAbort = () => reject(new DOMException('This operation was aborted', 'AbortError'))
+      if (init.signal.aborted) onAbort()
+      else init.signal.addEventListener('abort', onAbort, { once: true })
+    })
+  }
   const started = Date.now()
   const result = await pollQrLogin({ qrcodeKey: 'key_1', fetchImpl, timeoutMs: 50, intervalMs: 1 })
   const elapsed = Date.now() - started
+  assert.equal(calls, 1)
   assert.equal(result.done, false)
   assert.equal(result.timedOut, true)
   assert.equal(result.expired, false)
@@ -270,11 +277,14 @@ test('pollQrLogin throws when the caller signal is already aborted', async () =>
 
 test('pollQrLogin aborts promptly when the caller signal aborts in flight', async () => {
   const controller = new AbortController()
-  const fetchImpl = (url, init) => new Promise((resolve, reject) => {
-    const onAbort = () => reject(init.signal.reason ?? new DOMException('Aborted', 'AbortError'))
-    if (init.signal.aborted) onAbort()
-    else init.signal.addEventListener('abort', onAbort, { once: true })
-  })
+  const fetchImpl = (url, init) => {
+    assert.ok(init.signal instanceof AbortSignal)
+    return new Promise((resolve, reject) => {
+      const onAbort = () => reject(init.signal.reason ?? new DOMException('Aborted', 'AbortError'))
+      if (init.signal.aborted) onAbort()
+      else init.signal.addEventListener('abort', onAbort, { once: true })
+    })
+  }
   setTimeout(() => controller.abort(), 5)
   await assert.rejects(
     () => pollQrLogin({

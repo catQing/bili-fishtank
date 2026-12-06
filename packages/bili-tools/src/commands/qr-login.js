@@ -36,6 +36,9 @@ const writeChunk = (stream, chunk) => new Promise((resolve, reject) => {
   try {
     stream.write(chunk, (error) => {
       if (error) {
+        // Writable emits 'error' after this callback; detach on the next tick
+        // so that event is still handled instead of becoming unhandled.
+        setImmediate(() => stream.off?.('error', onError))
         finish(error)
       } else {
         stream.off?.('error', onError)

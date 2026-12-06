@@ -9,7 +9,7 @@ test('readPopular normalizes the popular list and drops entries without bvid', a
       code: 0,
       data: {
         list: [
-          { bvid: 'BV1', aid: 1, title: 't', desc: 'd', owner: { mid: 9, name: 'n' }, duration: 30, pubdate: 100, stat: { view: 5 } },
+          { bvid: 'BV1', aid: 1, title: 't', desc: 'd', tname: '动画', rcmd_reason: { content: '因为你喜欢' }, owner: { mid: 9, name: 'n' }, duration: 30, pubdate: 100, stat: { view: 5 } },
           { aid: 2, title: 'no bvid' }
         ]
       }
@@ -19,8 +19,8 @@ test('readPopular normalizes the popular list and drops entries without bvid', a
   assert.equal(result.ok, true)
   assert.equal(result.data.videos.length, 1)
   assert.deepEqual(result.data.videos[0], {
-    bvid: 'BV1', aid: '1', title: 't', desc: 'd', owner: { mid: '9', name: 'n' },
-    duration: 30, pubdate: 100, view: 5
+    bvid: 'BV1', aid: '1', title: 't', desc: 'd', category: '动画', reason: '因为你喜欢',
+    owner: { mid: '9', name: 'n' }, duration: 30, pubdate: 100, view: 5
   })
 })
 

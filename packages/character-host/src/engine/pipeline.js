@@ -94,6 +94,13 @@ export async function processInbox({
     const profile = applyAffinity(state.users[uid] ?? initialUserProfile(uid), classification, now)
     state.users[uid] = profile
 
+    if (event.payload?.observedOnly === true) {
+      remember(event.eventId)
+      processed += 1
+      persist?.(state)
+      continue
+    }
+
     const muted = profile.ignoreUntil !== null && profile.ignoreUntil > now
     if (classification.shouldReply === 'no' || classification.boundary === 'harassment' || classification.boundary === 'sexual' || muted) {
       remember(event.eventId)

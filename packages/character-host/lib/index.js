@@ -30,6 +30,7 @@ import { statisticalCandidates } from '../src/meme/filter.js'
 import { memeInferencePrompt, parseMemeInference } from '../src/meme/mine.js'
 import { memeContext } from '../src/meme/inject.js'
 import { createUpdateChecker } from '../src/engine/update-check.js'
+import { pickVideo } from '../src/engine/interest.js'
 import { createQr, pollQr, authStatus } from '../src/dsh/qr-login.js'
 
 function cliReaders(runBili) {
@@ -82,6 +83,7 @@ export function apply(ctx, options = {}) {
     lastProactivePromptAt: 0,
     lastBrowseAt: 0,
     lastWatched: null,
+    watchedHistory: [],
     lastMemoryExtractAt: 0,
     lastForgetAt: 0,
     lastDiaryAt: 0,
@@ -314,9 +316,27 @@ export function apply(ctx, options = {}) {
     const result = await runBili(['popular', '--ps', '20'])
     life.lastBrowseAt = now
     if (result?.ok && Array.isArray(result.data?.videos) && result.data.videos.length > 0) {
-      const video = result.data.videos[Math.floor(Math.random() * result.data.videos.length)]
-      life.lastWatched = { ...video, watchedAt: now }
-      logger(`[character-host] 刚看了《${video.title}》`)
+      const video = pickVideo(result.data.videos, {
+        interests: config.interests,
+        history: life.watchedHistory,
+        random: Math.random
+      })
+      if (video) {
+        life.lastWatched = { ...video, watchedAt: now }
+        life.watchedHistory = [...(life.watchedHistory ?? []), video.bvid].slice(-30)
+        logger(`[character-host] 自己挑了《${video.title}》来看`)
+        try {
+          const comments = await runBili(['comments', video.bvid, '--sort', 'hot', '--ps', '20', '--pn', '1'])
+          let observed = 0
+          for (const event of comments?.data?.events ?? []) {
+            event.payload = { ...(event.payload ?? {}), observedOnly: true }
+            if (await inbox.append(event)) observed += 1
+          }
+          logger(`[character-host] 看了《${video.title}》的 ${observed} 条评论`)
+        } catch (error) {
+          logger(`[character-host] 看评论失败: ${error?.message ?? error}`)
+        }
+      }
     } else if (!warnedBrowse) {
       logger(`[character-host] 热门视频读取失败: ${result?.code ?? 'UNKNOWN'} ${result?.message ?? ''}`)
       warnedBrowse = true

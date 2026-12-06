@@ -3,6 +3,7 @@
   "selfUid": "",
   "ownerUid": "",
   "watchBvids": [],
+  "interests": ["鲸鱼", "海洋", "音乐", "动画", "游戏", "猫", "夜宵", "宇宙"],
   "dmEnabled": true,
   "dmSessions": 5,
   "ingestMs": 120000,

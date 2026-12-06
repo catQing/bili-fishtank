@@ -155,6 +155,23 @@ test('owner messages bypass the mood-based quiet gate', async () => {
   assert.equal(prompts, 1)
 })
 
+test('observed comments update state without triggering a reply', async () => {
+  let prompts = 0
+  const result = await processInbox({
+    inbox: memoryInbox([event({ eventId: 'obs1', payload: { text: '这个视频真好看', observedOnly: true } })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => { prompts += 1; return '{"action":"reply","text":"x","reason":"x"}' } },
+    dispatcher: null,
+    config,
+    now: NOW,
+    random: () => 0
+  })
+  assert.equal(prompts, 0)
+  assert.equal(result.life.handledEvents.includes('obs1'), true)
+  assert.equal(result.users['10001'].interactions, 1)
+})
+
 test('daytime quiet hours suppress non-owner replies', async () => {
   let prompts = 0
   const result = await processInbox({

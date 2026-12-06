@@ -9371,6 +9371,8 @@ function normalizeVideo(raw) {
     aid: raw.aid === void 0 || raw.aid === null ? null : String(raw.aid),
     title: String(raw.title ?? "").trim(),
     desc: String(raw.desc ?? "").trim(),
+    category: String(raw.tname ?? raw.category ?? "").trim(),
+    reason: String(raw.rcmd_reason?.content ?? raw.rcmd_reason ?? raw.reason ?? "").trim(),
     owner: {
       mid: raw.owner?.mid === void 0 ? null : String(raw.owner.mid),
       name: String(raw.owner?.name ?? "").trim()

@@ -6,6 +6,7 @@ export const DEFAULT_CONFIG = {
   selfUid: '',
   ownerUid: '',
   watchBvids: [],
+  interests: ['鲸鱼', '海洋', '音乐', '动画', '游戏', '猫', '夜宵', '宇宙'],
   dmEnabled: true,
   dmSessions: 5,
   ingestMs: 120000,
@@ -92,6 +93,15 @@ export function sanitizeConfigPatch(input, current = DEFAULT_CONFIG) {
     else if (bvids.some((value) => !BVID.test(value))) errors.push('watchBvids 里有不合法的 BV 号')
     else next.watchBvids = bvids
   }
+  if (input.interests !== undefined) {
+    const values = Array.isArray(input.interests)
+      ? input.interests
+      : String(input.interests).split(/[\s,，]+/)
+    const interests = [...new Set(values.map((value) => String(value).trim()).filter(Boolean))]
+    if (interests.length > 20) errors.push('interests 最多 20 个')
+    else if (interests.some((value) => value.length > 30)) errors.push('interests 单个词最多 30 字')
+    else next.interests = interests
+  }
   for (const key of BOOLEAN_KEYS) {
     if (input[key] !== undefined) {
       if (typeof input[key] !== 'boolean') errors.push(`${key} 必须是布尔值`)
@@ -125,6 +135,9 @@ export function readConfig(file = paths.config) {
     watchBvids: Array.isArray(value.watchBvids)
       ? value.watchBvids.map((item) => String(item).trim()).filter(Boolean)
       : [],
+    interests: Array.isArray(value.interests)
+      ? value.interests.map((item) => String(item).trim()).filter(Boolean)
+      : DEFAULT_CONFIG.interests,
     dmSessions: Number.isInteger(value.dmSessions) ? value.dmSessions : DEFAULT_CONFIG.dmSessions,
     ingestMs: Number.isInteger(value.ingestMs) ? value.ingestMs : DEFAULT_CONFIG.ingestMs,
     tickMs: Number.isInteger(value.tickMs) ? value.tickMs : DEFAULT_CONFIG.tickMs,

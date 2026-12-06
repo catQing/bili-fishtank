@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const EventType = z.enum([
+export const EventTypeSchema = z.enum([
   'comment.received',
   'comment.sent',
   'comment.failed',
@@ -16,10 +16,12 @@ export const EventType = z.enum([
   'risk.detected'
 ])
 
+export const EVENT_TYPES = EventTypeSchema.options
+
 export const EventEnvelopeSchema = z.object({
   schemaVersion: z.literal(1),
   eventId: z.string().min(1),
-  type: EventType,
+  type: EventTypeSchema,
   source: z.literal('bilibili'),
   occurredAt: z.string().datetime({ offset: true }),
   receivedAt: z.string().datetime({ offset: true }),
@@ -38,5 +40,8 @@ export const EventEnvelopeSchema = z.object({
   payload: z.record(z.unknown()),
   dedupeKey: z.string().min(1),
   traceId: z.string().min(1),
-  rawRef: z.string().optional()
+  rawRef: z.string().nullish()
+}).refine((event) => Date.parse(event.receivedAt) >= Date.parse(event.occurredAt), {
+  message: 'receivedAt must not be earlier than occurredAt',
+  path: ['receivedAt']
 })

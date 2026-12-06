@@ -281,6 +281,72 @@ test('pipeline ignores non-owner DMs', async () => {
   assert.equal(result.life.handledEvents.includes('e4'), true)
 })
 
+test('split owner DM uses the owner session with a plain prompt', async () => {
+  let ownerPrompt = ''
+  let oneShotCalls = 0
+  const sent = []
+  const result = await processInbox({
+    inbox: memoryInbox([event({
+      eventId: 'e11',
+      type: 'dm.received',
+      actor: { uid: '10001' },
+      target: { kind: 'dm', oid: '10001', type: 1 },
+      payload: { text: '在吗' }
+    })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => { throw new Error('legacy session must not be used') } },
+    ownerSession: { prompt: async (value) => { ownerPrompt = value; return '在呢。' } },
+    oneShot: async () => { oneShotCalls += 1; return '{"action":"skip","reason":"x"}' },
+    mode: 'split',
+    dispatcher: {
+      sendDm: async (input) => { sent.push(input); return { ok: true, data: { msgKey: 'm1' } } }
+    },
+    config: { ...config, ownerUid: '10001' },
+    now: NOW,
+    random: () => 0
+  })
+
+  assert.equal(result.replies, 1)
+  assert.equal(oneShotCalls, 0)
+  assert.equal(sent[0].message, '在呢。')
+  assert.doesNotMatch(ownerPrompt, /\[最近对话\]/)
+  assert.doesNotMatch(ownerPrompt, /"action"/)
+  assert.match(ownerPrompt, /\[怎么回\]/)
+  assert.match(ownerPrompt, /\[这条消息\]\n在吗/)
+  assert.deepEqual(result.users['10001'].dialogue.map((turn) => turn.text), ['在吗', '在呢。'])
+})
+
+test('split comment replies through one-shot and never touches the owner session', async () => {
+  let oneShotArgs
+  const sent = []
+  const result = await processInbox({
+    inbox: memoryInbox([event({ eventId: 'e12' })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => { throw new Error('legacy session must not be used') } },
+    ownerSession: { prompt: async () => { throw new Error('owner session must not be used') } },
+    oneShot: async (args) => {
+      oneShotArgs = args
+      return '{"action":"reply","text":"谢谢，你也可爱","reason":"友好"}'
+    },
+    mode: 'split',
+    dispatcher: {
+      sendComment: async (input) => { sent.push(input); return { ok: true, data: { rpid: '1' } } }
+    },
+    config,
+    now: NOW,
+    random: () => 0
+  })
+
+  assert.equal(result.replies, 1)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].message, '谢谢，你也可爱')
+  assert.match(oneShotArgs.system, /B 站角色回复生成器/)
+  assert.match(oneShotArgs.prompt, /\[最近对话\]/)
+  assert.match(oneShotArgs.prompt, /\[任务\]/)
+})
+
 test('pipeline replies to the owner over DM', async () => {
   const sent = []
   const result = await processInbox({

@@ -2,7 +2,7 @@ import { reduce } from './reducer.js'
 import { initialUserProfile } from '../store/state.js'
 import { classifyByRules } from './classifier.js'
 import { applyAffinity } from './affinity.js'
-import { composeReplyPrompt } from './prompt.js'
+import { composeReplyPrompt, parsePlainReply } from './prompt.js'
 import { parseReplyDecision } from './reply-contract.js'
 import { recallMemories } from '../memory/notes.js'
 import { driftMood, applyMoodImpact } from './mood.js'
@@ -10,6 +10,7 @@ import { isQuietHours } from './night-plan.js'
 import { describeMood, moodCause, formatRelationship, formatMemory, formatDialogue, rememberDialogue } from './expression.js'
 
 const SHANGHAI_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' })
+const COMMENT_SYSTEM = '你是一个 B 站角色回复生成器。严格按用户消息的要求输出 JSON，不要聊天，不要输出解释。'
 
 function jsonSlice(text) {
   const start = text.indexOf('{')
@@ -53,6 +54,9 @@ export async function processInbox({
   life,
   users,
   session,
+  ownerSession = null,
+  oneShot = null,
+  mode = 'legacy',
   dispatcher,
   config,
   now = Date.now(),
@@ -179,6 +183,8 @@ export async function processInbox({
     const recalled = memoryRecall
       ? await memoryRecall(uid, event.payload?.text ?? '')
       : recallMemories(memories, { uid, text: event.payload?.text ?? '', limit: 5 })
+    const split = mode === 'split' && ownerSession && typeof oneShot === 'function'
+    const ownerDm = split && event.target?.kind === 'dm'
     const recent = formatDialogue(profile.dialogue).split('\n').filter(Boolean)
     const prompt = composeReplyPrompt({
       identity: config.identity,
@@ -190,27 +196,41 @@ export async function processInbox({
         .slice(0, 3)
         .map((meme) => `「${meme.term}」：${meme.meaning}`),
       recent,
-      message: event.payload?.text ?? ''
+      message: event.payload?.text ?? '',
+      omitRecent: ownerDm,
+      plain: ownerDm
     })
 
     let assistantText = ''
     try {
       prompted += 1
-      logger('[character-host] prompt sent', { eventId: event.eventId, uid, prompt })
-      const response = await session.prompt(prompt)
-      const text = await extractText(response)
-      logger('[character-host] model response', { eventId: event.eventId, text })
-      const decision = parseReplyDecision(jsonSlice(text))
-      if (!decision.ok) {
-        logger('[character-host] 回复 JSON 不合法', { eventId: event.eventId, reason: decision.reason })
-      } else if (decision.value.action === 'reply') {
-        assistantText = decision.value.text
+      logger('[character-host] prompt sent', { eventId: event.eventId, uid, prompt, mode, ownerDm })
+      if (ownerDm) {
+        const response = await ownerSession.prompt(prompt)
+        const raw = await extractText(response)
+        logger('[character-host] model response', { eventId: event.eventId, uid, text: raw, mode: 'owner' })
+        assistantText = parsePlainReply(raw)
+        if (assistantText === '') logger('[character-host] 主人回复为空', { eventId: event.eventId })
+      } else {
+        const raw = split
+          ? await oneShot({ prompt, system: COMMENT_SYSTEM, purpose: 'comment' })
+          : await extractText(await session.prompt(prompt))
+        logger('[character-host] model response', { eventId: event.eventId, uid, text: raw, mode: split ? 'comment' : 'legacy' })
+        const decision = parseReplyDecision(jsonSlice(raw))
+        if (!decision.ok) {
+          logger('[character-host] 回复 JSON 不合法', { eventId: event.eventId, reason: decision.reason })
+        } else if (decision.value.action === 'reply') {
+          assistantText = decision.value.text
+        }
+      }
+
+      if (assistantText) {
         if (event.target?.kind === 'video') {
           if (dispatcher) {
             const result = await dispatcher.sendComment({
               oid: event.target.oid,
               bvid: event.target.bvid,
-              message: decision.value.text,
+              message: assistantText,
               root: event.target.root,
               parent: event.target.parent,
               type: event.target.type ?? 1
@@ -222,7 +242,7 @@ export async function processInbox({
           }
         } else if (event.target?.kind === 'dm') {
           if (dispatcher) {
-            const result = await dispatcher.sendDm({ toUid: uid, message: decision.value.text })
+            const result = await dispatcher.sendDm({ toUid: uid, message: assistantText })
             if (result?.ok) {
               replies += 1
               state.life.dmRepliesToday = (state.life.dmRepliesToday ?? 0) + 1

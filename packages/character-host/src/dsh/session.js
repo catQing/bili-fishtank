@@ -17,7 +17,7 @@ function signalForApi(signal) {
   return signal
 }
 
-export function createDshSession({ controller, sessionId = 'her', onSessionId, cwd, workspaceController, waitForAssistant } = {}) {
+export function createDshSession({ controller, sessionId = 'her', onSessionId, cwd, workspaceController, waitForAssistant, agentPreset } = {}) {
   let activeId = sessionId
   let created = false
   let tail = Promise.resolve()
@@ -73,9 +73,10 @@ export function createDshSession({ controller, sessionId = 'her', onSessionId, c
         workspaceId = resolved?.workspace?.workspaceId
       } catch {}
     }
+    const preset = agentPreset ? { agentPreset } : {}
     const request = workspaceId
-      ? { sessionId: activeId, workspaceId }
-      : { sessionId: activeId, ...(cwd ? { cwd } : {}) }
+      ? { sessionId: activeId, workspaceId, ...preset }
+      : { sessionId: activeId, ...(cwd ? { cwd } : {}), ...preset }
     const handle = await controller.create(request)
     created = true
     if (typeof handle?.sessionId === 'string' && handle.sessionId !== '') {

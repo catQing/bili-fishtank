@@ -119,6 +119,30 @@ test('DSH adapter creates a workspace-backed session when needed', async () => {
   assert.deepEqual(requests, [{ sessionId: 'bili-whale', workspaceId: 'w1' }])
 })
 
+test('DSH adapter passes the agent preset when creating a session', async () => {
+  const requests = []
+  let attempts = 0
+  const controller = {
+    async prompt() {
+      attempts += 1
+      if (attempts === 1) throw Object.assign(new Error('missing'), { code: 'session/not-found' })
+      return { ok: true }
+    },
+    async create(request) {
+      requests.push(request)
+      return { sessionId: 'yuexi-v4' }
+    }
+  }
+  const session = createDshSession({
+    controller,
+    sessionId: 'yuexi-v4',
+    cwd: '/tmp/whale',
+    agentPreset: 'yuexi'
+  })
+  await session.prompt('hello')
+  assert.deepEqual(requests, [{ sessionId: 'yuexi-v4', cwd: '/tmp/whale', agentPreset: 'yuexi' }])
+})
+
 test('DSH adapter creates a missing session once and retries with the returned id', async () => {
   let attempts = 0
   let creates = 0

@@ -220,7 +220,12 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
     if (flags.sessions) {
       outputJson(io, await listSessions({ cookie }))
     } else {
-      outputJson(io, await readMessages({ talkerId: flags.talker, cookie }))
+      outputJson(io, await readMessages({
+        cookie,
+        talkerId: flags.talker,
+        sessionType: Number(flags['session-type'] ?? 1),
+        size: Number(flags.size ?? 20)
+      }))
     }
     return 0
   }

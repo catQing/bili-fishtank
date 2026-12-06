@@ -240,6 +240,54 @@ test('runCli dm --messages prints normalized events', async (t) => {
   const url = new URL(calls[0].url)
   assert.equal(url.pathname, '/svr_sync/v1/svr_sync/fetch_session_msgs')
   assert.equal(url.searchParams.get('talker_id'), '10001')
+  assert.equal(url.searchParams.get('session_type'), '1')
+  assert.equal(url.searchParams.get('size'), '20')
+})
+
+test('runCli dm --messages passes --session-type and --size', async (t) => {
+  const file = writeTempCredentials(t)
+  const calls = mockFetch(t, (url) => {
+    if (url.includes('/fetch_session_msgs')) {
+      return jsonResponse({ code: 0, data: messagesFixture })
+    }
+    throw new Error(`unexpected url: ${url}`)
+  })
+
+  const out = captureIo()
+  const code = await runCli([
+    'dm', '--messages', '--talker', '10001', '--session-type', '2', '--size', '5',
+    '--cookie-file', file
+  ], out.io)
+  assert.equal(code, 0)
+  const url = new URL(calls[0].url)
+  assert.equal(url.searchParams.get('talker_id'), '10001')
+  assert.equal(url.searchParams.get('session_type'), '2')
+  assert.equal(url.searchParams.get('size'), '5')
+  assert.equal(calls.length, 1)
+})
+
+test('runCli dm --messages rejects invalid --session-type and --size', async (t) => {
+  const file = writeTempCredentials(t)
+  const calls = mockFetch(t, () => {
+    throw new Error('validation must not fetch')
+  })
+
+  for (const extra of [
+    ['--session-type', '3'],
+    ['--session-type', 'nope'],
+    ['--size', '0'],
+    ['--size', 'nope']
+  ]) {
+    const out = captureIo()
+    await assert.rejects(
+      () => runCli([
+        'dm', '--messages', '--talker', '10001', ...extra, '--cookie-file', file
+      ], out.io),
+      (error) => error.code === 'BAD_ARGUMENTS',
+      `expected BAD_ARGUMENTS for ${extra.join(' ')}`
+    )
+  }
+  assert.equal(calls.length, 0)
 })
 
 test('runCli thread prints normalized replies', async (t) => {

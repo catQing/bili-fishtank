@@ -23,9 +23,23 @@ test('root package.json declares the DSH host bundle entry points', () => {
   assert.equal(pkg.bin?.['bili-fishtank'], 'dist/bili.mjs')
   assert.equal(pkg.dsh?.bundle?.patch, './cordis.patch.yml')
   assert.equal(pkg.dsh?.client, undefined, 'pure host bundle must not declare dsh.client')
-  for (const entry of ['lib', 'cordis.patch.yml', 'packages', 'dist', 'README.md']) {
+  for (const entry of ['lib', 'cordis.patch.yml', 'locale', 'icon.svg', 'packages', 'dist', 'README.md']) {
     assert.ok(pkg.files?.includes(entry), `files must include ${entry}`)
   }
+  assert.equal(pkg.exports?.['./locale/*.json'], './locale/*.json')
+  assert.equal(pkg.exports?.['./icon'], './icon.svg')
+})
+
+test('plugin metadata locale and icon exist', () => {
+  const zh = JSON.parse(fs.readFileSync(path.join(ROOT, 'locale', 'zh.json'), 'utf8'))
+  const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'locale', 'en.json'), 'utf8'))
+  assert.ok(zh.meta?.title)
+  assert.ok(zh.meta?.description)
+  assert.ok(en.meta?.title)
+  assert.ok(en.meta?.description)
+  const icon = fs.readFileSync(path.join(ROOT, 'icon.svg'), 'utf8')
+  assert.match(icon, /^<svg[\s>]/)
+  assert.ok(Buffer.byteLength(icon) < 256 * 1024)
 })
 
 test('cordis.patch.yml declares the plugin id and name', () => {

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Writable } from 'node:stream'
 import { startQrLogin, pollQrLogin, renderQrToTerminal } from '../src/commands/qr-login.js'
 
 const successResponse = () => new Response(JSON.stringify({
@@ -44,6 +45,7 @@ test('pollQrLogin returns cookies on success', async () => {
   const fetchImpl = async () => successResponse()
   const result = await pollQrLogin({ qrcodeKey: 'key_1', fetchImpl, timeoutMs: 200, intervalMs: 1 })
   assert.equal(result.done, true)
+  assert.equal(result.reason, 'success')
   assert.equal(result.cookies.SESSDATA, 'sess_1')
   assert.equal(result.cookies.bili_jct, 'jct_1')
 })
@@ -105,22 +107,43 @@ test('pollQrLogin retries after a transient network error', async () => {
   assert.equal(result.cookies.SESSDATA, 'sess_1')
 })
 
-test('pollQrLogin retries after a request is aborted by its timeout', async () => {
+test('pollQrLogin retries after an aborted request before the deadline', async () => {
   let calls = 0
   const fetchImpl = (url, init) => {
     calls += 1
     if (calls === 1) {
       return new Promise((resolve, reject) => {
-        const onAbort = () => reject(new DOMException('This operation was aborted', 'AbortError'))
-        if (init.signal.aborted) onAbort()
-        else init.signal.addEventListener('abort', onAbort, { once: true })
+        const abort = () => reject(new DOMException('This operation was aborted', 'AbortError'))
+        const timer = setTimeout(abort, 5)
+        init.signal.addEventListener('abort', () => {
+          clearTimeout(timer)
+          abort()
+        }, { once: true })
       })
     }
     return Promise.resolve(successResponse())
   }
-  const result = await pollQrLogin({ qrcodeKey: 'key_1', fetchImpl, timeoutMs: 50, intervalMs: 1 })
+  const started = Date.now()
+  const result = await pollQrLogin({ qrcodeKey: 'key_1', fetchImpl, timeoutMs: 500, intervalMs: 1 })
   assert.equal(calls, 2)
   assert.equal(result.done, true)
+  assert.equal(result.reason, 'success')
+  assert.ok(Date.now() - started < 500)
+})
+
+test('pollQrLogin times out without hanging when every request stalls', async () => {
+  const fetchImpl = (url, init) => new Promise((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('This operation was aborted', 'AbortError'))
+    if (init.signal.aborted) onAbort()
+    else init.signal.addEventListener('abort', onAbort, { once: true })
+  })
+  const started = Date.now()
+  const result = await pollQrLogin({ qrcodeKey: 'key_1', fetchImpl, timeoutMs: 50, intervalMs: 1 })
+  const elapsed = Date.now() - started
+  assert.equal(result.done, false)
+  assert.equal(result.timedOut, true)
+  assert.equal(result.expired, false)
+  assert.ok(elapsed < 1000, `pollQrLogin took ${elapsed}ms`)
 })
 
 test('pollQrLogin maps HTTP 412 to a retryable risk error', async () => {
@@ -131,11 +154,35 @@ test('pollQrLogin maps HTTP 412 to a retryable risk error', async () => {
   )
 })
 
-test('pollQrLogin maps HTTP 500 to HTTP_ERROR with retryable true', async () => {
-  const fetchImpl = async () => new Response('boom', { status: 500 })
+for (const code of [-412, -509, -352]) {
+  test(`pollQrLogin maps HTTP 200 top-level risk code ${code} to RISK_CONTROL`, async () => {
+    const fetchImpl = async () => new Response(JSON.stringify({
+      code,
+      message: 'risk'
+    }), { status: 200 })
+    await assert.rejects(
+      () => pollQrLogin({ qrcodeKey: 'key_1', fetchImpl, timeoutMs: 200, intervalMs: 1 }),
+      (error) => error.code === 'RISK_CONTROL' && error.retryable === true
+    )
+  })
+}
+
+test('pollQrLogin retries a retryable 5xx error then succeeds', async () => {
+  let calls = 0
+  const fetchImpl = async () => {
+    calls += 1
+    return calls === 1 ? new Response('boom', { status: 500 }) : successResponse()
+  }
+  const result = await pollQrLogin({ qrcodeKey: 'key_1', fetchImpl, timeoutMs: 200, intervalMs: 1 })
+  assert.equal(calls, 2)
+  assert.equal(result.done, true)
+})
+
+test('pollQrLogin throws a non-retryable HTTP error', async () => {
+  const fetchImpl = async () => new Response('not found', { status: 404 })
   await assert.rejects(
     () => pollQrLogin({ qrcodeKey: 'key_1', fetchImpl, timeoutMs: 200, intervalMs: 1 }),
-    (error) => error.code === 'HTTP_ERROR' && error.retryable === true
+    (error) => error.code === 'HTTP_ERROR' && error.retryable === false
   )
 })
 
@@ -243,7 +290,13 @@ test('pollQrLogin aborts promptly when the caller signal aborts in flight', asyn
 
 test('renderQrToTerminal writes QR block characters to the stream', async () => {
   let output = ''
-  const stream = { write: (chunk) => { output += chunk; return true } }
+  const stream = {
+    write: (chunk, callback) => {
+      output += chunk
+      callback()
+      return true
+    }
+  }
   await renderQrToTerminal('https://example.com/qr', stream)
   assert.match(output, /[█▀▄]/)
 })
@@ -267,5 +320,17 @@ test('renderQrToTerminal wraps stream write errors', async () => {
   await assert.rejects(
     () => renderQrToTerminal('https://example.com/qr', stream),
     (error) => error.code === 'QR_RENDER_FAILED' && error.cause?.message === 'EPIPE'
+  )
+})
+
+test('renderQrToTerminal wraps asynchronous stream errors', async () => {
+  const stream = new Writable({
+    write(chunk, encoding, callback) {
+      setImmediate(() => callback(new Error('async EPIPE')))
+    }
+  })
+  await assert.rejects(
+    () => renderQrToTerminal('https://example.com/qr', stream),
+    (error) => error.code === 'QR_RENDER_FAILED' && error.cause?.message === 'async EPIPE'
   )
 })

@@ -53,7 +53,7 @@ function todayInShanghai(now) {
   return SHANGHAI_DAY.format(new Date(now))
 }
 
-export const inject = ['sessionController']
+export const inject = ['sessionController', 'webServer']
 
 export function apply(ctx, options = {}) {
   const logger = typeof ctx?.logger?.info === 'function'
@@ -138,6 +138,65 @@ export function apply(ctx, options = {}) {
     writeJsonAtomic(paths.life, state.life)
     for (const profile of Object.values(state.users ?? {})) writeUser(paths.users, profile)
   }
+
+  const apiDisposers = []
+  const sendJson = (res, status, body) => {
+    res.statusCode = status
+    res.setHeader('content-type', 'application/json; charset=utf-8')
+    res.setHeader('cache-control', 'no-store')
+    res.end(JSON.stringify(body))
+  }
+  const sameSite = (req) => {
+    const site = req.headers?.['sec-fetch-site']
+    return site === undefined || site === 'same-origin' || site === 'same-site'
+  }
+  function registerApi() {
+    const server = ctx.webServer
+    if (!server?.register) return
+    const register = (path, handler) => {
+      const dispose = server.register({
+        kind: 'exact',
+        path,
+        handler: async (req, res) => {
+          try {
+            await handler(req, res)
+          } catch (error) {
+            sendJson(res, 500, { ok: false, message: String(error?.message ?? error) })
+          }
+        }
+      })
+      if (typeof dispose === 'function') apiDisposers.push(dispose)
+    }
+
+    register('/bili-fishtank/status', async (req, res) => {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
+      const [memories, memes] = await Promise.all([memoryStore.list(), memeStore.list()])
+      sendJson(res, 200, {
+        ok: true,
+        data: {
+          paused: Boolean(life.paused),
+          mood: life.mood,
+          users: Object.keys(users).length,
+          memories: memories.filter((memory) => memory.status === 'active').length,
+          memes: memes.length,
+          lastWatched: life.lastWatched,
+          sessionId: session.sessionId,
+          configPath: paths.config
+        }
+      })
+    })
+
+    for (const action of ['pause', 'resume']) {
+      register(`/bili-fishtank/${action}`, async (req, res) => {
+        if (req.method !== 'POST') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
+        if (!sameSite(req)) return sendJson(res, 403, { ok: false, message: 'untrusted origin' })
+        life.paused = action === 'pause'
+        writeJsonAtomic(paths.life, life)
+        sendJson(res, 200, { ok: true, data: { paused: life.paused } })
+      })
+    }
+  }
+  registerApi()
 
   const cliPath = options.cliPath ?? process.env.BILI_FISHTANK_CLI
   const runBili = cliPath ? createRunBili(cliPath) : null
@@ -429,6 +488,7 @@ export function apply(ctx, options = {}) {
   ctx.effect?.(() => () => {
     ingestScheduler.stop()
     proactiveScheduler.stop()
+    for (const dispose of apiDisposers) dispose()
   })
   ctx.provide?.('characterHost', { session, ingestScheduler, proactiveScheduler, config })
 }

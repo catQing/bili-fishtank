@@ -9,11 +9,18 @@ test('plugin reports a missing session controller instead of throwing', () => {
   assert.equal(provided.characterHost.reason, 'session-controller-missing')
 })
 
-test('plugin wires schedulers and cleans them up', () => {
+test('plugin wires schedulers, settings API, and cleanup', () => {
   const provided = {}
   const disposers = []
+  const routes = []
   apply({
     sessionController: { prompt: async () => '{"action":"skip","reason":"test"}' },
+    webServer: {
+      register(route) {
+        routes.push(route)
+        return () => {}
+      }
+    },
     logger: { info() {} },
     provide: (key, value) => { provided[key] = value },
     effect: (factory) => disposers.push(factory())
@@ -34,5 +41,10 @@ test('plugin wires schedulers and cleans them up', () => {
   assert.equal(typeof provided.characterHost.session.prompt, 'function')
   assert.equal(typeof provided.characterHost.ingestScheduler.stop, 'function')
   assert.equal(typeof provided.characterHost.proactiveScheduler.stop, 'function')
+  assert.deepEqual(routes.map((route) => route.path), [
+    '/bili-fishtank/status',
+    '/bili-fishtank/pause',
+    '/bili-fishtank/resume'
+  ])
   for (const dispose of disposers) dispose()
 })

@@ -17,12 +17,14 @@ function readPackage() {
 
 test('root package.json declares the DSH host bundle entry points', () => {
   const pkg = readPackage()
-  assert.equal(pkg.version, '0.2.0')
+  assert.equal(pkg.version, '0.3.0')
   assert.equal(pkg.main, 'lib/index.js')
   assert.equal(pkg.exports?.['.'], './lib/index.js')
   assert.equal(pkg.bin?.['bili-fishtank'], 'dist/bili.mjs')
   assert.equal(pkg.dsh?.bundle?.patch, './cordis.patch.yml')
-  assert.equal(pkg.dsh?.client, undefined, 'pure host bundle must not declare dsh.client')
+  assert.equal(pkg.dsh?.client?.platform, 'web')
+  assert.deepEqual(pkg.dsh?.client?.inject, ['@deepseek-ai/dsh-client-ui-settings'])
+  assert.equal(pkg.exports?.['./client'], './lib/client.js')
   for (const entry of ['lib', 'cordis.patch.yml', 'locale', 'icon.svg', 'packages', 'dist', 'README.md']) {
     assert.ok(pkg.files?.includes(entry), `files must include ${entry}`)
   }
@@ -40,6 +42,15 @@ test('plugin metadata locale and icon exist', () => {
   const icon = fs.readFileSync(path.join(ROOT, 'icon.svg'), 'utf8')
   assert.match(icon, /^<svg[\s>]/)
   assert.ok(Buffer.byteLength(icon) < 256 * 1024)
+})
+
+test('client entry registers a settings section', () => {
+  const file = path.join(ROOT, 'lib', 'client.js')
+  assert.ok(fs.existsSync(file), 'lib/client.js must exist')
+  const text = fs.readFileSync(file, 'utf8')
+  assert.match(text, /__ModuleLoader__\.load/)
+  assert.match(text, /id:\s*'bili-fishtank'/)
+  assert.match(text, /settings\.section/)
 })
 
 test('cordis.patch.yml declares the plugin id and name', () => {

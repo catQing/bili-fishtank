@@ -60,7 +60,9 @@ dsh plugin --profile desktop add "link:D:\Qing_Code\bili-fishtank"
 
 > 仓库是 private，DSH 克隆安装时需要本机已配置可访问该仓库的 GitHub 凭据。
 
-安装后，`characterHost` 会读取 `~/.dsh/whale-bili/config.json`（可用 `FISHTANK_HOME` 覆盖整个目录），并通过 `bili` CLI 轮询 `watchBvids` 的评论和私信。配置示例见 `packages/character-host/config.example.json`，详细说明见 `packages/character-host/README.md`。
+安装后，DSH 的“设置 → 第三方插件”会出现 **小鲸鱼月汐** 设置页，可查看运行状态、心情、用户/记忆/热梗数量，并暂停或恢复。
+
+`characterHost` 会读取 `~/.dsh/whale-bili/config.json`（可用 `FISHTANK_HOME` 覆盖整个目录），并通过 `bili` CLI 轮询 `watchBvids` 的评论和私信。配置示例见 `packages/character-host/config.example.json`，详细说明见 `packages/character-host/README.md`。
 
 ## 测试
 
@@ -68,7 +70,7 @@ dsh plugin --profile desktop add "link:D:\Qing_Code\bili-fishtank"
 npm test
 ```
 
-当前共 **359** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie；其中一个测试会把 `dist/bili.mjs` 复制到临时目录并运行 `help`，验证 bundle 不依赖 workspace 或 `node_modules`。
+当前共 **360** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie；其中一个测试会把 `dist/bili.mjs` 复制到临时目录并运行 `help`，验证 bundle 不依赖 workspace 或 `node_modules`。
 
 ## 使用
 

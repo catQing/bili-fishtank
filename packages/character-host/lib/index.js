@@ -187,34 +187,42 @@ export function apply(ctx, options = {}) {
       return
     }
 
-    const response = await promptSession(extractPrompt(sourceEvents))
-    const parsed = parseMemoryCandidates(await extractText(response), sourceEvents)
-    if (parsed.ok) {
+    const groups = new Map()
+    for (const event of sourceEvents) {
+      if (!groups.has(event.uid)) groups.set(event.uid, [])
+      groups.get(event.uid).push(event)
+    }
+    const ordered = [...groups.entries()]
+      .sort((a, b) => Number(b[0] === String(config.ownerUid)) - Number(a[0] === String(config.ownerUid)) || b[1].length - a[1].length)
+      .slice(0, Math.max(1, config.memoryExtractUsers))
+
+    for (const [uid, group] of ordered) {
+      const response = await promptSession(extractPrompt(group))
+      const parsed = parseMemoryCandidates(await extractText(response), group)
+      if (!parsed.ok) continue
       for (const candidate of parsed.candidates) {
-        const uid = sourceEvents.find((event) => candidate.sourceEventIds.includes(event.id))?.uid ?? ''
         const memory = makeMemory(candidate, { uid, now })
         const added = await memoryStore.add(memory)
-        if (added.added) {
-          logger(`[character-host] 记住了一件事：${memory.text.slice(0, 40)}`)
-          if (vectorStorePromise) {
-            try {
-              const [vector] = await embedTexts([memory.text], { apiKey })
-              const vectorStore = await vectorStorePromise
-              await vectorStore.upsert({
-                id: memory.id,
-                vector,
-                text: memory.text,
-                uid: memory.uid,
-                type: memory.type,
-                scene: memory.scope?.scenes ?? ['reply'],
-                visibility: memory.scope?.visibility ?? 'private',
-                status: 'active',
-                createdAt: memory.createdAt,
-                importance: memory.importance
-              })
-            } catch (error) {
-              logger(`[character-host] 记忆向量写入失败: ${error?.message ?? error}`)
-            }
+        if (!added.added) continue
+        logger(`[character-host] 记住了一件事：${memory.text.slice(0, 40)}`)
+        if (vectorStorePromise) {
+          try {
+            const [vector] = await embedTexts([memory.text], { apiKey })
+            const vectorStore = await vectorStorePromise
+            await vectorStore.upsert({
+              id: memory.id,
+              vector,
+              text: memory.text,
+              uid: memory.uid,
+              type: memory.type,
+              scene: memory.scope?.scenes ?? ['reply'],
+              visibility: memory.scope?.visibility ?? 'private',
+              status: 'active',
+              createdAt: memory.createdAt,
+              importance: memory.importance
+            })
+          } catch (error) {
+            logger(`[character-host] 记忆向量写入失败: ${error?.message ?? error}`)
           }
         }
       }

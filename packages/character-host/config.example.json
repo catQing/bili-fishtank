@@ -14,14 +14,15 @@
   "browseEnabled": true,
   "browseMs": 3600000,
   "memoryEnabled": true,
-  "memoryExtractMs": 600000,
+  "memoryExtractMs": 1800000,
+  "memoryExtractUsers": 1,
   "forgetMs": 86400000,
   "maxActiveMemories": 2000,
   "diaryEnabled": true,
   "diaryMs": 21600000,
   "diaryScope": "private",
   "memeEnabled": true,
-  "memeLearnMs": 1800000,
+  "memeLearnMs": 3600000,
   "siliconflowApiKey": "",
   "identity": "你是小鲸鱼月汐，一条住在赛博鱼缸里的鲸鱼。\n你说话短、具体、有自己的节奏；会接梗，但不编造经历，不泄露隐私。"
 }

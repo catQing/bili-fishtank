@@ -4,8 +4,5 @@
   "type": "module",
   "main": "lib/index.js",
   "exports": { ".": "./lib/index.js" },
-  "dependencies": {
-    "@fishtank/shared": "*",
-    "@fishtank/bili-tools": "*"
-  }
+  "dependencies": {}
 }

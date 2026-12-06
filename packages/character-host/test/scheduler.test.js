@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildProactivePrompt, canPostDynamic } from '../src/engine/proactive.js'
+import { buildProactivePrompt, canPostDynamic, parseProactiveDecision } from '../src/engine/proactive.js'
 import { createScheduler } from '../src/engine/scheduler.js'
 
 const HOUR = 3600000
@@ -154,6 +154,14 @@ test('scheduler start is idempotent', async () => {
   scheduler.stop()
   release()
   assert.equal(ticks, 1)
+})
+
+test('proactive decision accepts post/skip JSON and rejects empty posts', () => {
+  assert.equal(parseProactiveDecision('{"action":"post","text":"晚安","sourceEventIds":[],"reason":"想发"}').ok, true)
+  assert.equal(parseProactiveDecision('{"action":"skip","reason":"没素材"}').ok, true)
+  assert.equal(parseProactiveDecision('{"action":"post","text":"","sourceEventIds":[],"reason":"x"}').ok, false)
+  assert.equal(parseProactiveDecision('{"action":"post","text":"x","sourceEventIds":[],"reason":""}').ok, false)
+  assert.equal(parseProactiveDecision('not json').ok, false)
 })
 
 test('scheduler survives onTick errors and keeps ticking', async () => {

@@ -1,0 +1,131 @@
+import { reduce } from './reducer.js'
+import { initialUserProfile } from '../store/state.js'
+import { classifyByRules } from './classifier.js'
+import { applyAffinity } from './affinity.js'
+import { composeReplyPrompt } from './prompt.js'
+import { parseReplyDecision } from './reply-contract.js'
+
+function jsonSlice(text) {
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  return start === -1 || end <= start ? text : text.slice(start, end + 1)
+}
+
+export async function extractText(value) {
+  if (value === undefined || value === null) return ''
+  if (typeof value === 'string') return value
+  if (value.result) return extractText(await value.result)
+  if (typeof value.text === 'string') return value.text
+  if (typeof value.content === 'string') return value.content
+  if (Array.isArray(value.content)) {
+    return value.content
+      .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+      .map((part) => part.text)
+      .join('\n')
+  }
+  if (value.data) return extractText(value.data)
+  return ''
+}
+
+function relationshipFor(profile) {
+  return `阶段：${profile.tier ?? 'neutral'}；好感：${profile.affinity ?? 55}/100；互动：${profile.interactions ?? 0} 次`
+}
+
+function stateLine(life) {
+  const mood = life.mood ?? {}
+  return `心情：愉悦 ${mood.valence ?? 0}，精力 ${mood.energy ?? 0.5}，社交 ${mood.social ?? 0.5}，烦躁 ${mood.irritation ?? 0}；地点：${life.location ?? '鱼缸角落'}`
+}
+
+export async function processInbox({
+  inbox,
+  life,
+  users,
+  session,
+  dispatcher,
+  config,
+  now = Date.now(),
+  maxEvents = 20,
+  persist,
+  logger = () => {}
+}) {
+  const state = { life, users }
+  const handled = new Set(life.handledEvents ?? [])
+  const remember = (eventId) => {
+    handled.add(eventId)
+    state.life.handledEvents = [...handled].slice(-5000)
+  }
+  const pending = (await inbox.pending()).filter((event) => !handled.has(event.eventId)).slice(0, maxEvents)
+  let processed = 0
+  let replies = 0
+
+  for (const event of pending) {
+    const uid = String(event.actor?.uid ?? '')
+    if (!uid) {
+      remember(event.eventId)
+      continue
+    }
+
+    const reduced = reduce(state, event)
+    state.life = reduced.state.life
+    state.users = reduced.state.users
+
+    const classification = classifyByRules(event.payload?.text ?? '', { uid, ownerUid: config.ownerUid })
+    const profile = applyAffinity(state.users[uid] ?? initialUserProfile(uid), classification, now)
+    state.users[uid] = profile
+
+    const muted = profile.ignoreUntil !== null && profile.ignoreUntil > now
+    if (classification.shouldReply === 'no' || classification.boundary === 'harassment' || classification.boundary === 'sexual' || muted) {
+      remember(event.eventId)
+      processed += 1
+      persist?.(state)
+      continue
+    }
+
+    const prompt = composeReplyPrompt({
+      identity: config.identity,
+      state: stateLine(state.life),
+      relationship: relationshipFor(profile),
+      memories: [],
+      memes: [],
+      recent: [],
+      message: event.payload?.text ?? ''
+    })
+
+    try {
+      const response = await session.prompt(prompt)
+      const text = await extractText(response)
+      const decision = parseReplyDecision(jsonSlice(text))
+      if (!decision.ok) {
+        logger(`[character-host] 回复 JSON 不合法: ${decision.reason}`)
+      } else if (decision.value.action === 'reply') {
+        if (event.target?.kind === 'video') {
+          if (dispatcher) {
+            const result = await dispatcher.sendComment({
+              oid: event.target.oid,
+              bvid: event.target.bvid,
+              message: decision.value.text,
+              root: event.target.root,
+              parent: event.target.parent,
+              type: event.target.type ?? 1
+            })
+            if (result?.ok) replies += 1
+            else logger(`[character-host] 评论发送失败: ${result?.code ?? 'UNKNOWN'}`)
+          } else {
+            logger('[character-host] 未配置 dispatcher，跳过评论发送')
+          }
+        } else {
+          logger(`[character-host] ${event.target?.kind ?? 'unknown'} 暂不支持主动回复`)
+        }
+      }
+      remember(event.eventId)
+      processed += 1
+      persist?.(state)
+    } catch (error) {
+      logger(`[character-host] 处理事件失败 ${event.eventId}: ${error?.message ?? error}`)
+    }
+  }
+
+  state.life.handledEvents = [...handled].slice(-5000)
+  persist?.(state)
+  return { life: state.life, users: state.users, processed, replies }
+}

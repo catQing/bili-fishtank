@@ -1,0 +1,12 @@
+{
+  "sessionId": "her",
+  "ownerUid": "",
+  "watchBvids": [],
+  "dmEnabled": true,
+  "dmSessions": 5,
+  "ingestMs": 120000,
+  "tickMs": 600000,
+  "dailyMax": 1,
+  "proactive": true,
+  "identity": "你是小鲸鱼月汐，一条住在赛博鱼缸里的鲸鱼。\n你说话短、具体、有自己的节奏；会接梗，但不编造经历，不泄露隐私。"
+}

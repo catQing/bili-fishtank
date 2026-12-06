@@ -1,0 +1,101 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { initialLifeState } from '../src/store/state.js'
+import { processInbox } from '../src/engine/pipeline.js'
+
+function event(overrides = {}) {
+  return {
+    eventId: 'e1',
+    type: 'comment.received',
+    occurredAt: '2026-12-06T01:20:00+08:00',
+    actor: { uid: '10001' },
+    target: { kind: 'video', oid: '117710809734696', bvid: 'BV1Mr1ezGEva', root: '0', parent: '0', type: 1 },
+    payload: { text: '你真的很可爱' },
+    ...overrides
+  }
+}
+
+function memoryInbox(events) {
+  return { async pending() { return events } }
+}
+
+const config = { ownerUid: '9', identity: '你是小鲸鱼月汐' }
+
+test('pipeline replies to a friendly comment and records the decision', async () => {
+  const sent = []
+  const persisted = []
+  const result = await processInbox({
+    inbox: memoryInbox([event()]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => '{"action":"reply","text":"谢谢，你也可爱","reason":"友好"}' },
+    dispatcher: { sendComment: async (input) => { sent.push(input); return { ok: true, data: { rpid: '1' } } } },
+    config,
+    now: Date.parse('2026-12-06T02:00:00+08:00'),
+    persist: (state) => persisted.push(state)
+  })
+
+  assert.equal(result.replies, 1)
+  assert.equal(result.users['10001'].affinity, 57)
+  assert.equal(result.life.handledEvents.includes('e1'), true)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].message, '谢谢，你也可爱')
+  assert.equal(sent[0].oid, '117710809734696')
+  assert.ok(persisted.length >= 1)
+})
+
+test('pipeline never prompts for harassment and still marks it handled', async () => {
+  let prompts = 0
+  const result = await processInbox({
+    inbox: memoryInbox([event({ eventId: 'e2', payload: { text: '你就是个废物' } })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => { prompts += 1; return '' } },
+    dispatcher: null,
+    config
+  })
+
+  assert.equal(prompts, 0)
+  assert.equal(result.replies, 0)
+  assert.equal(result.life.handledEvents.includes('e2'), true)
+  assert.ok(result.users['10001'].affinity < 55)
+})
+
+test('pipeline does not send when the model output is not valid JSON', async () => {
+  let sends = 0
+  const result = await processInbox({
+    inbox: memoryInbox([event({ eventId: 'e3' })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => '我觉得可以回一句' },
+    dispatcher: { sendComment: async () => { sends += 1; return { ok: true } } },
+    config
+  })
+
+  assert.equal(sends, 0)
+  assert.equal(result.replies, 0)
+  assert.equal(result.life.handledEvents.includes('e3'), true)
+})
+
+test('pipeline skips DM replies because no DM send API exists yet', async () => {
+  const messages = []
+  let sends = 0
+  const result = await processInbox({
+    inbox: memoryInbox([event({
+      eventId: 'e4',
+      type: 'dm.received',
+      target: { kind: 'dm', oid: '10001', type: 1 },
+      payload: { text: '晚安' }
+    })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => '{"action":"reply","text":"晚安","reason":"回应"}' },
+    dispatcher: { sendComment: async () => { sends += 1; return { ok: true } } },
+    config,
+    logger: (message) => messages.push(message)
+  })
+
+  assert.equal(sends, 0)
+  assert.equal(result.life.handledEvents.includes('e4'), true)
+  assert.match(messages.join('\n'), /暂不支持主动回复/)
+})

@@ -28,8 +28,12 @@ export function createDispatcher({ runBili, outbox } = {}) {
     async sendComment({ oid, bvid, message, root, parent, type = 1 }) {
       const args = ['comment', '--oid', String(oid), '--message', message, '--type', String(type)]
       if (bvid !== undefined && bvid !== null && String(bvid).trim() !== '') args.push('--bvid', String(bvid))
-      if (root !== undefined && root !== null && String(root).trim() !== '') args.push('--root', String(root))
-      if (parent !== undefined && parent !== null && String(parent).trim() !== '') args.push('--parent', String(parent))
+      if (root !== undefined && root !== null && String(root).trim() !== '' && String(root) !== '0') {
+        args.push('--root', String(root))
+      }
+      if (parent !== undefined && parent !== null && String(parent).trim() !== '' && String(parent) !== '0') {
+        args.push('--parent', String(parent))
+      }
       const dry = await runBili([...args, '--dry'])
       if (!dry?.ok) return dry
       const effectId = await addEffect('SendComment', args)

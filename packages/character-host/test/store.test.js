@@ -19,6 +19,15 @@ test('inbox appends once per eventId and exposes pending events', async () => {
   assert.equal((await inbox.pending())[0].eventId, 'e1')
 })
 
+test('inbox dedupes resampled events by dedupeKey', async () => {
+  const dir = tempDir()
+  const inbox = createInbox(dir)
+  await inbox.append({ eventId: 'run1', dedupeKey: 'bilibili:comment:1:2', type: 'comment.received' })
+  await inbox.append({ eventId: 'run2', dedupeKey: 'bilibili:comment:1:2', type: 'comment.received' })
+  assert.equal(await inbox.count(), 1)
+  assert.equal((await inbox.pending()).length, 1)
+})
+
 test('outbox stores effects until acknowledged', async () => {
   const dir = tempDir()
   const outbox = createOutbox(dir)

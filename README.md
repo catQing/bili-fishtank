@@ -1,14 +1,20 @@
 # bili-fishtank
 
-`bili-fishtank` 是一个面向 B 站的 npm workspaces 工作区。当前提供插件 A（`@fishtank/bili-tools`）：登录、评论/楼中楼/动态评论/私信读取，以及评论、动态、点赞、收藏、关注等写操作的 CLI。后续将在此基础上承载角色宿主（character host）。
+`bili-fishtank` 是一个面向 B 站的 npm workspaces 工作区：
+
+- 插件 A（`@fishtank/bili-tools`）：登录、评论/楼中楼/动态评论/私信读取，以及评论、动态、点赞、收藏、关注等写操作的 CLI。
+- 插件 B（`@fishtank/character-host`）：小鲸鱼月汐的宿主状态机、夜间作息、心情/好感度、评论轮询与回复闭环。
+
+两个包相互独立，但根 DSH Bundle 会同时加载 CLI 服务与 `characterHost` 服务。
 
 ## 目录结构
 
 ```text
 .
 ├── packages/
-│   ├── shared/       # 共享契约、事件模型、错误、ID、时间、WBI 工具
-│   └── bili-tools/   # B 站 API CLI（bin: bili）
+│   ├── shared/          # 共享契约、事件模型、错误、ID、时间、WBI 工具
+│   ├── bili-tools/      # B 站 API CLI（bin: bili）
+│   └── character-host/  # 小鲸鱼月汐的宿主状态机与回复闭环
 ├── lib/              # DSH 插件入口（命名导出与默认导出）
 ├── test/             # 根级插件测试
 ├── dist/             # 自包含 CLI bundle（dist/bili.mjs）
@@ -54,13 +60,15 @@ dsh plugin --profile desktop add "link:D:\Qing_Code\bili-fishtank"
 
 > 仓库是 private，DSH 克隆安装时需要本机已配置可访问该仓库的 GitHub 凭据。
 
+安装后，`characterHost` 会读取 `~/.dsh/whale-bili/config.json`（可用 `FISHTANK_HOME` 覆盖整个目录），并通过 `bili` CLI 轮询 `watchBvids` 的评论和私信。配置示例见 `packages/character-host/config.example.json`，详细说明见 `packages/character-host/README.md`。
+
 ## 测试
 
 ```bash
 npm test
 ```
 
-当前共 **251** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie；其中一个测试会把 `dist/bili.mjs` 复制到临时目录并运行 `help`，验证 bundle 不依赖 workspace 或 `node_modules`。
+当前共 **321** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie；其中一个测试会把 `dist/bili.mjs` 复制到临时目录并运行 `help`，验证 bundle 不依赖 workspace 或 `node_modules`。
 
 ## 使用
 

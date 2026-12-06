@@ -24,6 +24,30 @@ export function canPostDynamic({
   return now - lastPostAt >= gapMs
 }
 
+export function parseProactiveDecision(raw) {
+  const text = typeof raw === 'string' ? raw : ''
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start === -1 || end <= start) return { ok: false, reason: 'invalid-json' }
+  let value
+  try {
+    value = JSON.parse(text.slice(start, end + 1))
+  } catch {
+    return { ok: false, reason: 'invalid-json' }
+  }
+  if (!value || !['post', 'skip'].includes(value.action)) return { ok: false, reason: 'invalid-action' }
+  if (value.action === 'post') {
+    if (typeof value.text !== 'string' || value.text.trim() === '' || value.text.length > 1000) {
+      return { ok: false, reason: 'invalid-text' }
+    }
+    if (!Array.isArray(value.sourceEventIds)) return { ok: false, reason: 'invalid-source-event-ids' }
+  }
+  if (typeof value.reason !== 'string' || value.reason.trim() === '') {
+    return { ok: false, reason: 'missing-reason' }
+  }
+  return { ok: true, value }
+}
+
 export function buildProactivePrompt({
   kind = 'daily',
   moment = '',

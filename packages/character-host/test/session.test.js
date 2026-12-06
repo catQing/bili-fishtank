@@ -75,8 +75,8 @@ test('dispatcher sends a comment with thread fields and records the receipt', as
     oid: '117710809734696',
     bvid: 'BV1Mr1ezGEva',
     message: '晚安',
-    root: '0',
-    parent: '0',
+    root: '322299281793',
+    parent: '322299281794',
     type: 1
   })
 
@@ -90,6 +90,20 @@ test('dispatcher sends a comment with thread fields and records the receipt', as
   assert.equal(outbox.rows[0].type, 'SendComment')
   assert.equal(outbox.rows[0].status, 'sent')
   assert.equal(outbox.rows[0].receipt, '322299281793')
+})
+
+test('dispatcher omits zero root and parent for top-level comments', async () => {
+  const calls = []
+  const dispatcher = createDispatcher({
+    runBili: async (args) => {
+      calls.push(args)
+      return { ok: true, code: 0, data: {}, requestId: 'r' }
+    },
+    outbox: createOutbox()
+  })
+  await dispatcher.sendComment({ oid: '1', message: 'hi', root: '0', parent: '0' })
+  assert.equal(calls[0].includes('--root'), false)
+  assert.equal(calls[0].includes('--parent'), false)
 })
 
 test('dispatcher marks a failed send without touching requestId', async () => {

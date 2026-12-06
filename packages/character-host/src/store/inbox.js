@@ -4,17 +4,19 @@ import path from 'node:path'
 export function createInbox(dir) {
   const file = path.join(dir, 'inbox.jsonl')
   let seen = null
+  const keyOf = (event) => event.dedupeKey ?? event.eventId
   const loadSeen = () => {
     if (seen) return seen
-    seen = new Set(readJsonl(file).map((event) => event.eventId))
+    seen = new Set(readJsonl(file).map(keyOf))
     return seen
   }
   return {
     async append(event) {
       const ids = loadSeen()
-      if (ids.has(event.eventId)) return false
+      const key = keyOf(event)
+      if (ids.has(key)) return false
       appendJsonl(file, event)
-      ids.add(event.eventId)
+      ids.add(key)
       return true
     },
     async count() {

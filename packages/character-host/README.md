@@ -4,21 +4,41 @@
 
 ## 已实现（MVP）
 
-- `store/`：JSON 原子写、Inbox 幂等、Outbox 回执
+- `store/`：JSON 原子写、Inbox 幂等（按 dedupeKey）、Outbox 回执、用户档案
 - `engine/reducer.js`：纯函数归约，事件去重，用户档案
 - `engine/mood.js`：心情向基线漂移 + 随机扰动
 - `engine/night-plan.js`：Asia/Shanghai 夜间窗口与概率唤醒
 - `engine/classifier.js` + `engine/affinity.js`：规则分类、好感度、骚扰 strike 与 7 天忽略
 - `engine/reply-contract.js` + `engine/prompt.js`：reply/skip JSON 契约与提示词组装
 - `engine/dispatcher.js`：评论/动态 dry-run → 发送 → Outbox 回执
-- `engine/scheduler.js` + `engine/proactive.js`：不重叠 tick、每日上限、主动动态提示
+- `engine/scheduler.js` + `engine/proactive.js`：不重叠 tick、每日上限、主动动态
+- `engine/ingest.js`：通过 `bili` CLI 轮询指定视频评论和私信会话
+- `engine/pipeline.js`：Inbox → Reducer → 分类/好感 → 提示词 → reply/skip → 发送
 - `dsh/session.js`：`sessionController.prompt({ sessionId, mode: 'queue', content })`
 - `cli/admin.js`：`status` / `pause` / `resume`
 - `lib/index.js`：DSH Host Bundle 入口
 
+## 配置
+
+默认目录：`~/.dsh/whale-bili/`（可用 `FISHTANK_HOME` 覆盖）。
+
+```bash
+mkdir -p ~/.dsh/whale-bili
+cp packages/character-host/config.example.json ~/.dsh/whale-bili/config.json
+```
+
+- `ownerUid`：主人 UID；留空时用 `bili auth status` 自动获取
+- `watchBvids`：要轮询评论的视频 BV 号列表
+- `dmEnabled`：是否轮询私信会话
+- `ingestMs` / `tickMs`：轮询与主动动态 tick 间隔
+- `proactive`：是否允许主动发动态
+
+B 站凭据由 `bili` CLI 读取（默认 `~/.bili-ai/credentials.json`，可用 `BILI_CRED_PATH` 覆盖）。
+
 ## 尚未实现
 
-记忆提取/日记、向量库与 hybrid retrieval、热梗学习、完整的事件轮询与回复闭环。
+- 私信回复（无发送私信 API）
+- 记忆提取/日记、向量库与 hybrid retrieval、热梗学习
 
 ## 测试
 

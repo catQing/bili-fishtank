@@ -33,6 +33,17 @@ test('one-shot falls back to assembled text blocks when no deltas arrive', async
   assert.equal(await oneShot({ prompt: 'x' }), 'block text')
 })
 
+test('one-shot unwraps a fenced JSON block', async () => {
+  const llm = {
+    async *stream() {
+      yield { type: 'text-delta', index: 0, text: '```json\n{"interests":["海"]}\n```' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+  }
+  const oneShot = createOneShot({ llm, provider: 'google', model: 'gemini-3.5-flash-lite' })
+  assert.equal(await oneShot({ prompt: 'x' }), '{"interests":["海"]}')
+})
+
 test('one-shot surfaces a failed finish', async () => {
   const llm = {
     async *stream() {

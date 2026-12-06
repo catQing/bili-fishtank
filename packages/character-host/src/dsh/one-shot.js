@@ -50,6 +50,8 @@ export function createOneShot({ llm, provider, model, maxTokens = 4096, timeoutM
       clearTimeout(timer)
       signal?.removeEventListener?.('abort', abort)
     }
-    return (text || blockText).trim()
+    const value = (text || blockText).trim()
+    const fence = /^```(?:json|text)?\s*([\s\S]*?)\s*```$/i.exec(value)
+    return fence ? fence[1].trim() : value
   }
 }

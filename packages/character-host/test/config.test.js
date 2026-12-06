@@ -32,6 +32,7 @@ test('sanitizeConfigPatch rejects invalid fields instead of writing them', () =>
 
 test('session routing defaults to the clean split path', () => {
   assert.equal(DEFAULT_CONFIG.sessionMode, 'split')
+  assert.equal(DEFAULT_CONFIG.legacySessionId, 'xiaojingyu-yuexi-v3')
   assert.equal(DEFAULT_CONFIG.agentPreset, 'yuexi')
   assert.equal(DEFAULT_CONFIG.modelProvider, 'google')
   assert.equal(DEFAULT_CONFIG.model, 'gemini-3.5-flash-lite')

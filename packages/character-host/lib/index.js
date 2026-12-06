@@ -201,11 +201,13 @@ export function apply(ctx, options = {}) {
     cwd: config.sessionCwd,
     waitForAssistant,
     agentPreset: sessionMode === 'split' ? config.agentPreset : undefined,
-    sessionId: String(
-      life.sessionId && !['her', 'bili-whale', 'xiaojingyu-yuexi', 'xiaojingyu-yuexi-v2', 'xiaojingyu-yuexi-v3'].includes(life.sessionId)
-        ? life.sessionId
-        : config.sessionId
-    ),
+    sessionId: sessionMode === 'legacy'
+      ? config.legacySessionId
+      : String(
+          life.sessionId && !['her', 'bili-whale', 'xiaojingyu-yuexi', 'xiaojingyu-yuexi-v2', 'xiaojingyu-yuexi-v3'].includes(life.sessionId)
+            ? life.sessionId
+            : config.sessionId
+        ),
     onSessionId: (id) => {
       life.sessionId = id
       writeJsonAtomic(paths.life, life)

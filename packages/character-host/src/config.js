@@ -3,6 +3,7 @@ import { paths } from './paths.js'
 
 export const DEFAULT_CONFIG = {
   sessionId: 'xiaojingyu-yuexi-v4',
+  legacySessionId: 'xiaojingyu-yuexi-v3',
   sessionCwd: paths.work,
   sessionMode: 'split',
   agentPreset: 'yuexi',
@@ -99,6 +100,11 @@ export function sanitizeConfigPatch(input, current = DEFAULT_CONFIG) {
     if (value !== '' && value.length <= 128) next.sessionId = value
     else errors.push('sessionId 不能为空且不能超过 128 字符')
   }
+  if (input.legacySessionId !== undefined) {
+    const value = String(input.legacySessionId).trim()
+    if (value !== '' && value.length <= 128) next.legacySessionId = value
+    else errors.push('legacySessionId 不能为空且不能超过 128 字符')
+  }
   if (input.sessionMode !== undefined) {
     if (!['split', 'legacy'].includes(input.sessionMode)) errors.push('sessionMode 必须是 split/legacy')
     else next.sessionMode = input.sessionMode
@@ -186,6 +192,7 @@ export function readConfig(file = paths.config) {
     shareGapMs: Number.isInteger(value.shareGapMs) ? value.shareGapMs : DEFAULT_CONFIG.shareGapMs,
     shareChannel: ['dm', 'comment', 'both'].includes(value.shareChannel) ? value.shareChannel : DEFAULT_CONFIG.shareChannel,
     sessionId: ['her', 'bili-whale', 'xiaojingyu-yuexi', 'xiaojingyu-yuexi-v2', 'xiaojingyu-yuexi-v3'].includes(value.sessionId) || !value.sessionId ? DEFAULT_CONFIG.sessionId : String(value.sessionId),
+    legacySessionId: String(value.legacySessionId || DEFAULT_CONFIG.legacySessionId),
     sessionMode: value.sessionMode === 'legacy' ? 'legacy' : DEFAULT_CONFIG.sessionMode,
     agentPreset: String(value.agentPreset || DEFAULT_CONFIG.agentPreset),
     modelProvider: String(value.modelProvider || DEFAULT_CONFIG.modelProvider),

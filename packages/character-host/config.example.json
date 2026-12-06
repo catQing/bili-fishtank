@@ -1,5 +1,6 @@
 {
   "sessionId": "xiaojingyu-yuexi-v4",
+  "legacySessionId": "xiaojingyu-yuexi-v3",
   "sessionMode": "split",
   "agentPreset": "yuexi",
   "modelProvider": "google",

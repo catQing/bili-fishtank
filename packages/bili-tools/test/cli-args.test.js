@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { BOOLEAN_FLAGS, VALUE_BOOLEAN_FLAGS, parseArgs } from '../src/cli-args.js'
 
 test('parses command, flags, and positional args', () => {
-  const parsed = parseArgs(['comments', 'BV1xx411c7mD', '--sort', 'hot', '--ps', '30', '--json'])
+  const parsed = parseArgs(['comments', 'BV1xx411c7mD', '--sort', 'hot', '--ps', '20', '--json'])
   assert.equal(parsed.command, 'comments')
   assert.deepEqual(parsed.positional, ['BV1xx411c7mD'])
   assert.equal(parsed.flags.sort, 'hot')
-  assert.equal(parsed.flags.ps, '30')
+  assert.equal(parsed.flags.ps, '20')
   assert.equal(parsed.flags.json, true)
 })
 
@@ -88,9 +88,9 @@ test('treats a trailing boolean flag as true', () => {
 })
 
 test('supports --key=value alongside positional args', () => {
-  const parsed = parseArgs(['comments', '--sort=hot', '--ps=30', '--json', 'BV1xx411c7mD'])
+  const parsed = parseArgs(['comments', '--sort=hot', '--ps=20', '--json', 'BV1xx411c7mD'])
   assert.equal(parsed.flags.sort, 'hot')
-  assert.equal(parsed.flags.ps, '30')
+  assert.equal(parsed.flags.ps, '20')
   assert.equal(parsed.flags.json, true)
   assert.deepEqual(parsed.positional, ['BV1xx411c7mD'])
 })

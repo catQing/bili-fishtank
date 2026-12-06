@@ -271,7 +271,7 @@ test('readDynamicComments requests dynamic comments with hot sort', async () => 
   assert.equal(url.searchParams.get('type'), '11')
   assert.equal(url.searchParams.get('oid'), '987654321')
   assert.equal(url.searchParams.get('sort'), '2')
-  assert.equal(url.searchParams.get('ps'), '30')
+  assert.equal(url.searchParams.get('ps'), '20')
   assert.equal(url.searchParams.get('pn'), '1')
 })
 
@@ -289,7 +289,7 @@ test('readDynamicComments maps type 17 and sort=time to the expected params', as
     dynamicId: '42',
     type: 17,
     sort: 'time',
-    ps: 50,
+    ps: 20,
     pn: 2,
     cookie: '',
     fetchImpl
@@ -298,7 +298,7 @@ test('readDynamicComments maps type 17 and sort=time to the expected params', as
   assert.equal(url.searchParams.get('type'), '17')
   assert.equal(url.searchParams.get('oid'), '42')
   assert.equal(url.searchParams.get('sort'), '0')
-  assert.equal(url.searchParams.get('ps'), '50')
+  assert.equal(url.searchParams.get('ps'), '20')
   assert.equal(url.searchParams.get('pn'), '2')
 })
 

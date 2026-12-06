@@ -171,7 +171,7 @@ test('runCli comments resolves the video and prints normalized events', async (t
   })
 
   const out = captureIo()
-  const code = await runCli(['comments', BVID, '--sort', 'hot', '--ps', '30', '--cookie-file', file], out.io)
+  const code = await runCli(['comments', BVID, '--sort', 'hot', '--ps', '20', '--cookie-file', file], out.io)
   assert.equal(code, 0)
   const payload = JSON.parse(out.stdout)
   assert.equal(payload.ok, true)
@@ -183,7 +183,7 @@ test('runCli comments resolves the video and prints normalized events', async (t
   assert.equal(replyUrl.pathname, '/x/v2/reply')
   assert.equal(replyUrl.searchParams.get('oid'), '117710809734696')
   assert.equal(replyUrl.searchParams.get('sort'), '2')
-  assert.equal(replyUrl.searchParams.get('ps'), '30')
+  assert.equal(replyUrl.searchParams.get('ps'), '20')
 })
 
 test('runCli comment --dry prints the dry-run body without fetching', async (t) => {

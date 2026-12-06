@@ -37,9 +37,11 @@ test('pollInbox reads watched comments and DM sessions, filtering own events', a
     ownerUid: '9',
     config: { watchBvids: ['BV1xx'], dmEnabled: true, dmSessions: 2 },
     inbox,
-    readComments: async ({ bvid }) => ({
-      data: { events: [commentEvent('c1', '1'), commentEvent('c2', '9')] }
-    }),
+    readComments: async ({ bvid, ps }) => {
+      assert.equal(bvid, 'BV1xx')
+      assert.equal(ps, 20)
+      return { data: { events: [commentEvent('c1', '1'), commentEvent('c2', '9')] } }
+    },
     listSessions: async () => ({
       data: { sessions: [{ talker_id: 2, session_type: 1 }, { talker_id: 3, session_type: 2 }] }
     }),
@@ -71,6 +73,19 @@ test('pollInbox keeps going after a reader failure and reports it', async () => 
   assert.equal(result.added, 1)
   assert.equal(result.errors.length, 1)
   assert.equal(result.errors[0].code, 'RISK_CONTROL')
+})
+
+test('pollInbox reports CLI envelopes with ok:false instead of silently skipping', async () => {
+  const inbox = createInbox(tempDir())
+  const result = await pollInbox({
+    config: { watchBvids: ['BVx'], dmEnabled: true, dmSessions: 1 },
+    inbox,
+    readComments: async () => ({ ok: false, code: 'RISK_CONTROL', message: 'risk' }),
+    listSessions: async () => ({ ok: false, code: 'SESSIONS_FAILED', message: 'no' }),
+    readMessages: async () => ({ data: { events: [] } })
+  })
+  assert.equal(result.added, 0)
+  assert.deepEqual(result.errors.map((error) => error.scope), ['comments', 'sessions'])
 })
 
 test('pollInbox skips sessions without a usable talker id', async () => {

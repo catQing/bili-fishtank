@@ -68,8 +68,8 @@ node packages/bili-tools/bin/bili.mjs <command> [options]
 
 ```text
 auth login | auth status
-comments <bvid> --sort hot|time --ps 1-50 --pn N
-popular [--ps 1-50] [--pn N]
+comments <bvid> --sort hot|time --ps 1-20 --pn N
+popular [--ps 1-20] [--pn N]
 thread --oid --root --type 1|11|17 --bvid --ps --pn
 dynamic-comments <dynamicId> --type 11|17 --sort hot|time --ps --pn
 dm --sessions | dm --messages --talker <id> [--session-type 1|2] [--size N]
@@ -86,10 +86,10 @@ follow --fid --dry|--go [--unfollow]
 | --- | --- | --- |
 | `auth login` | 扫码登录并写入凭据 | 二维码轮询超时 180 秒 |
 | `auth status`（`auth` 等同） | 查询账号登录状态 | 需要有效凭据 |
-| `comments <bvid>` | 读取视频一级评论 | `--sort hot`、`--ps 30`、`--pn 1`；`ps` 为 1-50，`pn` ≥1 |
-| `popular` | 读取热门视频列表 | `--ps 20`、`--pn 1`；`ps` 为 1-50 |
+| `comments <bvid>` | 读取视频一级评论 | `--sort hot`、`--ps 20`、`--pn 1`；`ps` 为 1-20，`pn` ≥1 |
+| `popular` | 读取热门视频列表 | `--ps 20`、`--pn 1`；`ps` 为 1-20 |
 | `thread` | 读取楼中楼 | `--type 1`、`--ps 20`、`--pn 1`；`--oid`/`--root` 必填；`type` 为 1/11/17 |
-| `dynamic-comments` | 读取动态评论 | `--type 11`、`--sort hot`、`--ps 30`、`--pn 1`；`type` 为 11/17 |
+| `dynamic-comments` | 读取动态评论 | `--type 11`、`--sort hot`、`--ps 20`、`--pn 1`；`type` 为 11/17 |
 | `dm --sessions` | 读取私信会话列表 | 默认返回 20 条 |
 | `dm --messages` | 读取与指定用户的私信 | 默认 `--session-type 1`、`--size 20`；`--talker` 必填 |
 | `comment` | 发表评论 | `--type 1`；消息最多 1000 字符；`--oid`、`--message` 必填，`--bvid` 可选 |

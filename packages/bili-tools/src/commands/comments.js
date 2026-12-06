@@ -9,8 +9,8 @@ function assertReadOptions({ sort, ps, pn }) {
   if (!SORTS.has(sort)) {
     throw new BiliError('BAD_ARGUMENTS', `sort 必须是 hot 或 time：${String(sort)}`)
   }
-  if (!Number.isInteger(ps) || ps < 1 || ps > 50) {
-    throw new BiliError('BAD_ARGUMENTS', `ps 必须是 1-50 的整数：${String(ps)}`)
+  if (!Number.isInteger(ps) || ps < 1 || ps > 20) {
+    throw new BiliError('BAD_ARGUMENTS', `ps 必须是 1-20 的整数：${String(ps)}`)
   }
   if (!Number.isInteger(pn) || pn < 1) {
     throw new BiliError('BAD_ARGUMENTS', `pn 必须是大于等于 1 的整数：${String(pn)}`)
@@ -28,7 +28,7 @@ async function requestWithRequestId(params, requestId) {
   }
 }
 
-export async function readVideoComments({ bvid, sort = 'hot', ps = 30, pn = 1, cookie, fetchImpl = fetch }) {
+export async function readVideoComments({ bvid, sort = 'hot', ps = 20, pn = 1, cookie, fetchImpl = fetch }) {
   assertReadOptions({ sort, ps, pn })
   assertBvid(bvid)
   const requestId = newRequestId()

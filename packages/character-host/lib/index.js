@@ -30,7 +30,7 @@ import { memeContext } from '../src/meme/inject.js'
 
 function cliReaders(runBili) {
   return {
-    readComments: ({ bvid, sort = 'time', ps = 50, pn = 1 }) => runBili([
+    readComments: ({ bvid, sort = 'time', ps = 20, pn = 1 }) => runBili([
       'comments', bvid, '--sort', sort, '--ps', String(ps), '--pn', String(pn)
     ]),
     listSessions: ({ size = 20 }) => runBili(['dm', '--sessions', '--size', String(size)]),

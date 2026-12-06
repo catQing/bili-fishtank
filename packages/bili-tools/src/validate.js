@@ -36,8 +36,8 @@ export function assertBvid(bvid) {
 }
 
 export function assertPagination({ ps, pn }) {
-  if (!Number.isInteger(ps) || ps < 1 || ps > 50) {
-    throw badArgument('ps', `ps 必须是 1-50 的整数：${String(ps)}`)
+  if (!Number.isInteger(ps) || ps < 1 || ps > 20) {
+    throw badArgument('ps', `ps 必须是 1-20 的整数：${String(ps)}`)
   }
   if (!Number.isSafeInteger(pn) || pn < 1) {
     throw badArgument('pn', `pn 必须是大于等于 1 的整数：${String(pn)}`)

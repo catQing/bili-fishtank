@@ -109,16 +109,16 @@ test('readVideoComments resolves aid, forwards reply params and normalizes repli
   assert.equal(replyUrl.searchParams.get('type'), '1')
   assert.equal(replyUrl.searchParams.get('oid'), '117710809734696')
   assert.equal(replyUrl.searchParams.get('sort'), '2')
-  assert.equal(replyUrl.searchParams.get('ps'), '30')
+  assert.equal(replyUrl.searchParams.get('ps'), '20')
   assert.equal(replyUrl.searchParams.get('pn'), '1')
 })
 
 test('readVideoComments maps sort=time to 0 and forwards ps/pn', async () => {
   const { urls, fetchImpl } = stubFetch()
-  await readVideoComments({ bvid: 'BV1Mr1ezGEva', sort: 'time', ps: 50, pn: 2, cookie: '', fetchImpl })
+  await readVideoComments({ bvid: 'BV1Mr1ezGEva', sort: 'time', ps: 20, pn: 2, cookie: '', fetchImpl })
   const replyUrl = new URL(urls[1])
   assert.equal(replyUrl.searchParams.get('sort'), '0')
-  assert.equal(replyUrl.searchParams.get('ps'), '50')
+  assert.equal(replyUrl.searchParams.get('ps'), '20')
   assert.equal(replyUrl.searchParams.get('pn'), '2')
 })
 

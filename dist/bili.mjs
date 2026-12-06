@@ -9284,8 +9284,8 @@ function assertBvid(bvid) {
   }
 }
 function assertPagination({ ps, pn }) {
-  if (!Number.isInteger(ps) || ps < 1 || ps > 50) {
-    throw badArgument("ps", `ps \u5FC5\u987B\u662F 1-50 \u7684\u6574\u6570\uFF1A${String(ps)}`);
+  if (!Number.isInteger(ps) || ps < 1 || ps > 20) {
+    throw badArgument("ps", `ps \u5FC5\u987B\u662F 1-20 \u7684\u6574\u6570\uFF1A${String(ps)}`);
   }
   if (!Number.isSafeInteger(pn) || pn < 1) {
     throw badArgument("pn", `pn \u5FC5\u987B\u662F\u5927\u4E8E\u7B49\u4E8E 1 \u7684\u6574\u6570\uFF1A${String(pn)}`);
@@ -9298,8 +9298,8 @@ function assertReadOptions({ sort, ps, pn }) {
   if (!SORTS.has(sort)) {
     throw new BiliError("BAD_ARGUMENTS", `sort \u5FC5\u987B\u662F hot \u6216 time\uFF1A${String(sort)}`);
   }
-  if (!Number.isInteger(ps) || ps < 1 || ps > 50) {
-    throw new BiliError("BAD_ARGUMENTS", `ps \u5FC5\u987B\u662F 1-50 \u7684\u6574\u6570\uFF1A${String(ps)}`);
+  if (!Number.isInteger(ps) || ps < 1 || ps > 20) {
+    throw new BiliError("BAD_ARGUMENTS", `ps \u5FC5\u987B\u662F 1-20 \u7684\u6574\u6570\uFF1A${String(ps)}`);
   }
   if (!Number.isInteger(pn) || pn < 1) {
     throw new BiliError("BAD_ARGUMENTS", `pn \u5FC5\u987B\u662F\u5927\u4E8E\u7B49\u4E8E 1 \u7684\u6574\u6570\uFF1A${String(pn)}`);
@@ -9315,7 +9315,7 @@ async function requestWithRequestId(params, requestId) {
     throw error;
   }
 }
-async function readVideoComments({ bvid, sort = "hot", ps = 30, pn = 1, cookie, fetchImpl = fetch }) {
+async function readVideoComments({ bvid, sort = "hot", ps = 20, pn = 1, cookie, fetchImpl = fetch }) {
   assertReadOptions({ sort, ps, pn });
   assertBvid(bvid);
   const requestId = newRequestId();
@@ -9473,7 +9473,7 @@ async function readThread({ oid, root, type = 1, bvid, pn = 1, ps = 20, cookie, 
 // packages/bili-tools/src/commands/dynamic-comments.js
 var DYNAMIC_TYPES = /* @__PURE__ */ new Set([11, 17]);
 var SORTS2 = /* @__PURE__ */ new Set(["hot", "time"]);
-async function readDynamicComments({ dynamicId, type = 11, sort = "hot", ps = 30, pn = 1, cookie, fetchImpl = fetch }) {
+async function readDynamicComments({ dynamicId, type = 11, sort = "hot", ps = 20, pn = 1, cookie, fetchImpl = fetch }) {
   const normalizedDynamicId = requirePositiveId(dynamicId, "dynamicId");
   assertAllowedValue(type, "type", DYNAMIC_TYPES);
   assertAllowedValue(sort, "sort", SORTS2);
@@ -10073,10 +10073,10 @@ var USAGE = [
   "",
   "\u547D\u4EE4:",
   "  auth [status|login]             \u67E5\u770B\u767B\u5F55\u72B6\u6001\uFF0C\u6216\u626B\u7801\u767B\u5F55",
-  "  comments <bvid>                 \u8BFB\u53D6\u89C6\u9891\u8BC4\u8BBA (--sort hot|time --ps --pn)",
+  "  comments <bvid>                 \u8BFB\u53D6\u89C6\u9891\u8BC4\u8BBA (--sort hot|time --ps 1-20 --pn)",
   "  popular                         \u8BFB\u53D6\u70ED\u95E8\u89C6\u9891 (--ps --pn)",
   "  thread                          \u8BFB\u53D6\u697C\u4E2D\u697C (--oid --root --type --bvid --ps --pn)",
-  "  dynamic-comments <dynamicId>    \u8BFB\u53D6\u52A8\u6001\u8BC4\u8BBA (--type --sort --ps --pn)",
+  "  dynamic-comments <dynamicId>    \u8BFB\u53D6\u52A8\u6001\u8BC4\u8BBA (--type --sort --ps 1-20 --pn)",
   "  dm                              --sessions | --messages --talker <id>",
   "  comment                         \u53D1\u8868\u8BC4\u8BBA (--oid --bvid --message --root --parent --type --dry|--go)",
   "  dynamic                         \u53D1\u5E03\u52A8\u6001 (--text --dry|--go)",

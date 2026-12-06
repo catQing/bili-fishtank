@@ -25,7 +25,12 @@ export async function pollInbox({
 
   for (const bvid of config.watchBvids ?? []) {
     try {
-      const result = await readComments({ bvid, sort: 'time', ps: 50, pn: 1, cookie })
+      const result = await readComments({ bvid, sort: 'time', ps: 20, pn: 1, cookie })
+      if (result?.ok === false) {
+        errors.push({ scope: 'comments', bvid, code: result.code ?? 'UNKNOWN', message: result.message ?? '' })
+        logger(`[character-host] 评论轮询失败 ${bvid}: ${result.code ?? 'UNKNOWN'} ${result.message ?? ''}`)
+        continue
+      }
       for (const event of result?.data?.events ?? []) {
         if (isOwnEvent(event, ownerUid)) continue
         if (await inbox.append(event)) added += 1
@@ -40,6 +45,10 @@ export async function pollInbox({
   if (config.dmEnabled !== false) {
     try {
       const sessions = await listSessions({ cookie, size: Math.max(1, Math.min(100, config.dmSessions ?? 5)) })
+      if (sessions?.ok === false) {
+        errors.push({ scope: 'sessions', code: sessions.code ?? 'UNKNOWN', message: sessions.message ?? '' })
+        logger(`[character-host] 私信会话轮询失败: ${sessions.code ?? 'UNKNOWN'} ${sessions.message ?? ''}`)
+      }
       const candidates = (sessions?.data?.sessions ?? []).slice(0, Math.max(1, config.dmSessions ?? 5))
       for (const session of candidates) {
         const talkerId = sessionTalkerId(session)
@@ -47,6 +56,11 @@ export async function pollInbox({
         const sessionType = Number(session.session_type) === 2 ? 2 : 1
         try {
           const result = await readMessages({ talkerId, sessionType, size: 20, cookie })
+          if (result?.ok === false) {
+            errors.push({ scope: 'dm', talkerId, code: result.code ?? 'UNKNOWN', message: result.message ?? '' })
+            logger(`[character-host] 私信轮询失败 ${talkerId}: ${result.code ?? 'UNKNOWN'} ${result.message ?? ''}`)
+            continue
+          }
           for (const event of result?.data?.events ?? []) {
             if (isOwnEvent(event, ownerUid)) continue
             if (await inbox.append(event)) added += 1

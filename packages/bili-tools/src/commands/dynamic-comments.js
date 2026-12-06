@@ -5,7 +5,7 @@ import { assertAllowedValue, assertPagination, requirePositiveId } from '../vali
 const DYNAMIC_TYPES = new Set([11, 17])
 const SORTS = new Set(['hot', 'time'])
 
-export async function readDynamicComments({ dynamicId, type = 11, sort = 'hot', ps = 30, pn = 1, cookie, fetchImpl = fetch }) {
+export async function readDynamicComments({ dynamicId, type = 11, sort = 'hot', ps = 20, pn = 1, cookie, fetchImpl = fetch }) {
   const normalizedDynamicId = requirePositiveId(dynamicId, 'dynamicId')
   assertAllowedValue(type, 'type', DYNAMIC_TYPES)
   assertAllowedValue(sort, 'sort', SORTS)

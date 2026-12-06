@@ -35,6 +35,7 @@ import { memeContext } from '../src/meme/inject.js'
 import { createUpdateChecker } from '../src/engine/update-check.js'
 import { installUpdate } from '../src/engine/self-update.js'
 import { pickVideo, parseInterests } from '../src/engine/interest.js'
+import { buildSharePrompt, parseShareDecision, withVideoLink, withOwnerMention } from '../src/engine/share.js'
 import { createQr, pollQr, authStatus, readCredentials } from '../src/dsh/qr-login.js'
 import { createDmPush } from '../src/dsh/dm-push.js'
 
@@ -114,6 +115,10 @@ export function apply(ctx, options = {}) {
     engagementDay: todayInShanghai(Date.now()),
     autonomousRepliesToday: 0,
     lastAutonomousReplyAt: 0,
+    shareDay: todayInShanghai(Date.now()),
+    shareCount: 0,
+    lastShareAt: 0,
+    sharedBvids: [],
     dmDay: todayInShanghai(Date.now()),
     dmRepliesToday: 0,
     lastMemoryExtractAt: 0,
@@ -251,6 +256,9 @@ export function apply(ctx, options = {}) {
           autonomousRepliesPerDay: config.autonomousRepliesPerDay ?? 5,
           sessionId: session.sessionId,
           sessionCwd: config.sessionCwd,
+          ownerName: ownerName || config.ownerName || '',
+          shareEnabled: config.shareEnabled !== false,
+          shareChannel: config.shareChannel,
           version: currentVersion,
           configPath: paths.config,
           personaPath,
@@ -369,13 +377,49 @@ export function apply(ctx, options = {}) {
   const readers = runBili ? cliReaders(runBili) : null
   const dispatcher = runBili ? createDispatcher({ runBili, outbox }) : null
   let selfUid = String(config.selfUid || '')
+  let ownerName = String(config.ownerName || '')
   let warnedSelf = false
+  let warnedOwnerName = false
+
+  function cookieFor(uid) {
+    const cred = readCredentials()
+    if (!cred?.sessdata || !cred?.bili_jct) return ''
+    return [
+      `SESSDATA=${cred.sessdata}`,
+      `bili_jct=${cred.bili_jct}`,
+      cred.buvid3 ? `buvid3=${cred.buvid3}` : '',
+      uid ? `DedeUserID=${uid}` : ''
+    ].filter(Boolean).join('; ')
+  }
 
   async function resolveSelfUid() {
     if (selfUid || !runBili) return selfUid
     const status = await runBili(['auth', 'status'])
     if (status?.ok && status.data?.mid !== undefined) selfUid = String(status.data.mid)
     return selfUid
+  }
+
+  async function resolveOwnerName() {
+    if (ownerName || !config.ownerUid || !runBili) return ownerName
+    try {
+      const cookie = cookieFor(selfUid)
+      if (!cookie) return ''
+      const response = await fetch(`https://api.bilibili.com/x/web-interface/card?mid=${encodeURIComponent(config.ownerUid)}`, {
+        headers: { cookie, 'user-agent': 'Mozilla/5.0', referer: `https://space.bilibili.com/${config.ownerUid}` }
+      })
+      const payload = await response.json()
+      const name = String(payload?.data?.card?.name ?? '').trim()
+      if (payload?.code === 0 && name) {
+        ownerName = name
+        config.ownerName = name
+        writeJsonAtomic(paths.config, config)
+        logger('[character-host] ownerName resolved', { ownerName })
+      }
+    } catch (error) {
+      if (!warnedOwnerName) logger('[character-host] ownerName 解析失败', { error: String(error?.message ?? error) })
+      warnedOwnerName = true
+    }
+    return ownerName
   }
 
   function refreshPause() {
@@ -450,6 +494,64 @@ export function apply(ctx, options = {}) {
       logger('[character-host] interests updated', { interests: parsed.interests })
     }
     life.lastInterestUpdateAt = now
+    writeJsonAtomic(paths.life, life)
+  }
+
+  async function maybeShare(now) {
+    if (config.shareEnabled === false || !dispatcher) return
+    const video = life.lastWatched
+    if (!video?.bvid || !video?.aid) return
+    if (now - (video.watchedAt ?? 0) > 24 * 3600000) return
+    if ((life.sharedBvids ?? []).includes(video.bvid)) return
+    const day = todayInShanghai(now)
+    if (life.shareDay !== day) {
+      life.shareDay = day
+      life.shareCount = 0
+    }
+    if ((life.shareCount ?? 0) >= Number(config.shareDailyMax ?? 3)) return
+    if (now - (life.lastShareAt ?? 0) < Number(config.shareGapMs ?? 7200000)) return
+
+    const owner = String(config.ownerUid ?? '')
+    const relationship = owner && users[owner]
+      ? `阶段：${users[owner].tier ?? 'neutral'}；好感：${users[owner].affinity ?? 55}/100`
+      : ''
+    const response = await promptSession(buildSharePrompt({
+      identity: config.identity,
+      video,
+      mood: life.mood,
+      relationship
+    }))
+    const decision = parseShareDecision(await extractText(response))
+    life.lastShareAt = now
+    if (!decision.ok || decision.value.action === 'skip') {
+      logger('[character-host] share skipped', { bvid: video.bvid, reason: decision.reason ?? decision.value?.reason })
+      writeJsonAtomic(paths.life, life)
+      return
+    }
+
+    const configured = config.shareChannel ?? 'dm'
+    const channel = configured === 'both' ? (decision.value.channel ?? 'dm') : configured
+    let sent = null
+    let text = decision.value.text
+    if (channel === 'dm') {
+      if (!owner) return
+      const url = `https://www.bilibili.com/video/${video.bvid}`
+      text = withVideoLink(text, video.bvid)
+      if (text.length > 300) text = `${decision.value.text.slice(0, Math.max(1, 299 - url.length))}\n${url}`
+      sent = await dispatcher.sendDm({ toUid: owner, message: text })
+    } else {
+      const name = await resolveOwnerName()
+      text = withOwnerMention(text, name)
+      sent = await dispatcher.sendComment({ oid: video.aid, bvid: video.bvid, message: text, type: 1 })
+    }
+
+    if (sent?.ok) {
+      life.shareCount = (life.shareCount ?? 0) + 1
+      life.sharedBvids = [...(life.sharedBvids ?? []), video.bvid].slice(-100)
+      logger('[character-host] shared video', { bvid: video.bvid, channel, text })
+    } else {
+      logger('[character-host] share failed', { bvid: video.bvid, channel, code: sent?.code ?? 'UNKNOWN', message: sent?.message ?? '' })
+    }
     writeJsonAtomic(paths.life, life)
   }
 
@@ -621,17 +723,11 @@ export function apply(ctx, options = {}) {
       logger('[character-host] 私信长连接未启动：缺少 ownerUid')
       return
     }
-    const cred = readCredentials()
-    if (!cred?.sessdata || !cred?.bili_jct) {
+    const cookie = cookieFor(uid)
+    if (!cookie) {
       logger('[character-host] 私信长连接未启动：缺少登录凭据')
       return
     }
-    const cookie = [
-      `SESSDATA=${cred.sessdata}`,
-      `bili_jct=${cred.bili_jct}`,
-      cred.buvid3 ? `buvid3=${cred.buvid3}` : '',
-      `DedeUserID=${uid}`
-    ].filter(Boolean).join('; ')
     try {
       dmPush = createDmPush({
         cookie,
@@ -714,6 +810,7 @@ export function apply(ctx, options = {}) {
       life = result.life
       users = result.users
       logger('[character-host] pipeline', { trigger, processed: result.processed, replies: result.replies, users: Object.keys(users).length })
+      await maybeShare(Date.now())
       await maybeExtractMemory(Date.now())
       await maybeForget(Date.now())
       await maybeWriteDiary(Date.now())

@@ -6,6 +6,7 @@ export const DEFAULT_CONFIG = {
   sessionCwd: paths.work,
   selfUid: '',
   ownerUid: '',
+  ownerName: '',
   watchBvids: [],
   dmEnabled: true,
   logEnabled: false,
@@ -23,6 +24,10 @@ export const DEFAULT_CONFIG = {
   browseMs: 3600000,
   autonomousRepliesPerDay: 5,
   autonomousReplyGapMs: 1800000,
+  shareEnabled: true,
+  shareChannel: 'both',
+  shareDailyMax: 3,
+  shareGapMs: 7200000,
   memoryEnabled: true,
   memoryExtractMs: 1800000,
   memoryExtractUsers: 1,
@@ -42,7 +47,7 @@ export const DEFAULT_CONFIG = {
 
 const UID = /^\d{1,20}$/
 const BVID = /^BV[0-9A-Za-z]{10}$/
-const BOOLEAN_KEYS = ['proactive', 'browseEnabled', 'memoryEnabled', 'diaryEnabled', 'memeEnabled', 'dmEnabled', 'dmReplyEnabled', 'dmPushEnabled', 'logEnabled']
+const BOOLEAN_KEYS = ['proactive', 'browseEnabled', 'memoryEnabled', 'diaryEnabled', 'memeEnabled', 'dmEnabled', 'dmReplyEnabled', 'dmPushEnabled', 'shareEnabled', 'logEnabled']
 const NUMBER_KEYS = {
   ingestMs: [30000, 3600000],
   tickMs: [60000, 3600000],
@@ -59,7 +64,9 @@ const NUMBER_KEYS = {
   diaryMs: [60000, 86400000],
   memeLearnMs: [60000, 86400000],
   dmSessions: [1, 20],
-  dmReplyDailyMax: [0, 100]
+  dmReplyDailyMax: [0, 100],
+  shareDailyMax: [0, 20],
+  shareGapMs: [60000, 86400000]
 }
 
 export function publicConfig(config) {
@@ -87,6 +94,15 @@ export function sanitizeConfigPatch(input, current = DEFAULT_CONFIG) {
     const value = String(input.sessionId).trim()
     if (value !== '' && value.length <= 128) next.sessionId = value
     else errors.push('sessionId 不能为空且不能超过 128 字符')
+  }
+  if (input.ownerName !== undefined) {
+    const value = String(input.ownerName).trim()
+    if (value.length <= 50) next.ownerName = value
+    else errors.push('ownerName 最多 50 字')
+  }
+  if (input.shareChannel !== undefined) {
+    if (!['dm', 'comment', 'both'].includes(input.shareChannel)) errors.push('shareChannel 必须是 dm/comment/both')
+    else next.shareChannel = input.shareChannel
   }
   if (input.identity !== undefined) {
     const value = String(input.identity)
@@ -152,6 +168,9 @@ export function readConfig(file = paths.config) {
     diaryScope: value.diaryScope === 'public' ? 'public' : 'private',
     memeLearnMs: Number.isInteger(value.memeLearnMs) ? value.memeLearnMs : DEFAULT_CONFIG.memeLearnMs,
     dmReplyDailyMax: Number.isInteger(value.dmReplyDailyMax) ? value.dmReplyDailyMax : DEFAULT_CONFIG.dmReplyDailyMax,
+    shareDailyMax: Number.isInteger(value.shareDailyMax) ? value.shareDailyMax : DEFAULT_CONFIG.shareDailyMax,
+    shareGapMs: Number.isInteger(value.shareGapMs) ? value.shareGapMs : DEFAULT_CONFIG.shareGapMs,
+    shareChannel: ['dm', 'comment', 'both'].includes(value.shareChannel) ? value.shareChannel : DEFAULT_CONFIG.shareChannel,
     sessionId: value.sessionId === 'her' || !value.sessionId ? DEFAULT_CONFIG.sessionId : String(value.sessionId),
     sessionCwd: String(value.sessionCwd || DEFAULT_CONFIG.sessionCwd),
     siliconflowApiKey: String(value.siliconflowApiKey || process.env.SILICONFLOW_API_KEY || '')

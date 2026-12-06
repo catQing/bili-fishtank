@@ -29,5 +29,10 @@
   "dmReplyEnabled": true,
   "dmReplyDailyMax": 10,
   "logEnabled": false,
-  "dmPushEnabled": false
+  "dmPushEnabled": false,
+  "ownerName": "",
+  "shareEnabled": true,
+  "shareChannel": "both",
+  "shareDailyMax": 3,
+  "shareGapMs": 7200000
 }

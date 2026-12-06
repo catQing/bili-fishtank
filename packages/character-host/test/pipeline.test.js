@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { initialLifeState } from '../src/store/state.js'
+import { initialLifeState, initialUserProfile } from '../src/store/state.js'
 import { processInbox, extractText } from '../src/engine/pipeline.js'
 
 function event(overrides = {}) {
@@ -259,8 +259,9 @@ test('pipeline does not send when the model output is not valid JSON', async () 
   assert.equal(result.life.handledEvents.includes('e3'), true)
 })
 
-test('pipeline ignores non-owner DMs', async () => {
+test('pipeline replies to non-owner DMs', async () => {
   let prompts = 0
+  const sent = []
   const result = await processInbox({
     inbox: memoryInbox([event({
       eventId: 'e4',
@@ -271,19 +272,47 @@ test('pipeline ignores non-owner DMs', async () => {
     life: initialLifeState(),
     users: {},
     session: { prompt: async () => { prompts += 1; return '{"action":"reply","text":"晚安","reason":"回应"}' } },
-    dispatcher: { sendDm: async () => ({ ok: true }) },
+    dispatcher: { sendDm: async (input) => { sent.push(input); return { ok: true } } },
     config,
     now: NOW,
     random: () => 0
   })
 
-  assert.equal(prompts, 0)
+  assert.equal(prompts, 1)
+  assert.equal(sent[0].toUid, '10001')
+  assert.equal(result.life.dmRepliesToday, 1)
+  assert.equal(result.users['10001'].dmRepliesToday, 1)
   assert.equal(result.life.handledEvents.includes('e4'), true)
 })
 
-test('split owner DM uses the owner session with a plain prompt', async () => {
-  let ownerPrompt = ''
-  let oneShotCalls = 0
+test('pipeline respects the per-UID daily DM cap', async () => {
+  let prompts = 0
+  const profile = initialUserProfile('10001')
+  profile.dmDay = '2026-12-06'
+  profile.dmRepliesToday = 5
+  const result = await processInbox({
+    inbox: memoryInbox([event({
+      eventId: 'e4cap',
+      type: 'dm.received',
+      target: { kind: 'dm', oid: '10001', type: 1 },
+      payload: { text: '在吗' }
+    })]),
+    life: initialLifeState(),
+    users: { 10001: profile },
+    session: { prompt: async () => { prompts += 1; return '{"action":"reply","text":"在","reason":"x"}' } },
+    dispatcher: { sendDm: async () => ({ ok: true }) },
+    config: { ...config, dmReplyDailyMaxPerUser: 5 },
+    now: NOW,
+    random: () => 0
+  })
+
+  assert.equal(prompts, 0)
+  assert.equal(result.users['10001'].dmRepliesToday, 5)
+})
+
+test('split DM uses the UID session with a plain private prompt', async () => {
+  let prompt = ''
+  let seenUid = ''
   const sent = []
   const result = await processInbox({
     inbox: memoryInbox([event({
@@ -296,8 +325,10 @@ test('split owner DM uses the owner session with a plain prompt', async () => {
     life: initialLifeState(),
     users: {},
     session: { prompt: async () => { throw new Error('legacy session must not be used') } },
-    ownerSession: { prompt: async (value) => { ownerPrompt = value; return '在呢。' } },
-    oneShot: async () => { oneShotCalls += 1; return '{"action":"skip","reason":"x"}' },
+    sessionFor: (uid) => {
+      seenUid = uid
+      return { prompt: async (value) => { prompt = value; return '在呢。' } }
+    },
     mode: 'split',
     dispatcher: {
       sendDm: async (input) => { sent.push(input); return { ok: true, data: { msgKey: 'm1' } } }
@@ -308,29 +339,30 @@ test('split owner DM uses the owner session with a plain prompt', async () => {
   })
 
   assert.equal(result.replies, 1)
-  assert.equal(oneShotCalls, 0)
+  assert.equal(seenUid, '10001')
   assert.equal(sent[0].message, '在呢。')
-  assert.doesNotMatch(ownerPrompt, /\[身份\]/)
-  assert.doesNotMatch(ownerPrompt, /\[说话方式\]/)
-  assert.doesNotMatch(ownerPrompt, /\[最近对话\]/)
-  assert.doesNotMatch(ownerPrompt, /"action"/)
-  assert.match(ownerPrompt, /\[怎么回\]/)
-  assert.match(ownerPrompt, /\[这条消息\]\n在吗/)
+  assert.doesNotMatch(prompt, /\[身份\]/)
+  assert.doesNotMatch(prompt, /\[说话方式\]/)
+  assert.doesNotMatch(prompt, /\[最近对话\]/)
+  assert.doesNotMatch(prompt, /"action"/)
+  assert.match(prompt, /\[场景\]\n这是私信/)
+  assert.match(prompt, /\[怎么回\]/)
+  assert.match(prompt, /\[这条消息\]\n在吗/)
   assert.deepEqual(result.users['10001'].dialogue.map((turn) => turn.text), ['在吗', '在呢。'])
 })
 
-test('split comment replies through one-shot and never touches the owner session', async () => {
-  let oneShotArgs
+test('split comment uses the UID session with a public scene and JSON contract', async () => {
+  let prompt = ''
+  let seenUid = ''
   const sent = []
   const result = await processInbox({
     inbox: memoryInbox([event({ eventId: 'e12' })]),
     life: initialLifeState(),
     users: {},
     session: { prompt: async () => { throw new Error('legacy session must not be used') } },
-    ownerSession: { prompt: async () => { throw new Error('owner session must not be used') } },
-    oneShot: async (args) => {
-      oneShotArgs = args
-      return '{"action":"reply","text":"谢谢，你也可爱","reason":"友好"}'
+    sessionFor: (uid) => {
+      seenUid = uid
+      return { prompt: async (value) => { prompt = value; return '{"action":"reply","text":"谢谢，你也可爱","reason":"友好"}' } }
     },
     mode: 'split',
     dispatcher: {
@@ -342,11 +374,13 @@ test('split comment replies through one-shot and never touches the owner session
   })
 
   assert.equal(result.replies, 1)
+  assert.equal(seenUid, '10001')
   assert.equal(sent.length, 1)
   assert.equal(sent[0].message, '谢谢，你也可爱')
-  assert.match(oneShotArgs.system, /B 站角色回复生成器/)
-  assert.match(oneShotArgs.prompt, /\[最近对话\]/)
-  assert.match(oneShotArgs.prompt, /\[任务\]/)
+  assert.match(prompt, /\[场景\]\n这是公开评论，很多人能看到；不要提及私信内容。/)
+  assert.doesNotMatch(prompt, /\[身份\]/)
+  assert.doesNotMatch(prompt, /\[最近对话\]/)
+  assert.match(prompt, /\[任务\]/)
 })
 
 test('pipeline replies to the owner over DM', async () => {

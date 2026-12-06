@@ -4,6 +4,7 @@ import { paths } from './paths.js'
 export const DEFAULT_CONFIG = {
   sessionId: 'xiaojingyu-yuexi-v4',
   legacySessionId: 'xiaojingyu-yuexi-v3',
+  userSessionPrefix: 'yuexi',
   sessionCwd: paths.work,
   sessionMode: 'split',
   agentPreset: 'yuexi',
@@ -17,7 +18,8 @@ export const DEFAULT_CONFIG = {
   logEnabled: false,
   dmReplyEnabled: true,
   dmPushEnabled: false,
-  dmReplyDailyMax: 10,
+  dmReplyDailyMax: 30,
+  dmReplyDailyMaxPerUser: 5,
   dmSessions: 5,
   ingestMs: 120000,
   tickMs: 600000,
@@ -70,6 +72,7 @@ const NUMBER_KEYS = {
   memeLearnMs: [60000, 86400000],
   dmSessions: [1, 20],
   dmReplyDailyMax: [0, 100],
+  dmReplyDailyMaxPerUser: [0, 100],
   shareDailyMax: [0, 20],
   shareGapMs: [60000, 86400000]
 }
@@ -109,7 +112,7 @@ export function sanitizeConfigPatch(input, current = DEFAULT_CONFIG) {
     if (!['split', 'legacy'].includes(input.sessionMode)) errors.push('sessionMode 必须是 split/legacy')
     else next.sessionMode = input.sessionMode
   }
-  for (const key of ['agentPreset', 'modelProvider', 'model']) {
+  for (const key of ['agentPreset', 'modelProvider', 'model', 'userSessionPrefix']) {
     if (input[key] === undefined) continue
     const value = String(input[key]).trim()
     if (value !== '' && value.length <= 128) next[key] = value
@@ -188,11 +191,13 @@ export function readConfig(file = paths.config) {
     diaryScope: value.diaryScope === 'public' ? 'public' : 'private',
     memeLearnMs: Number.isInteger(value.memeLearnMs) ? value.memeLearnMs : DEFAULT_CONFIG.memeLearnMs,
     dmReplyDailyMax: Number.isInteger(value.dmReplyDailyMax) ? value.dmReplyDailyMax : DEFAULT_CONFIG.dmReplyDailyMax,
+    dmReplyDailyMaxPerUser: Number.isInteger(value.dmReplyDailyMaxPerUser) ? value.dmReplyDailyMaxPerUser : DEFAULT_CONFIG.dmReplyDailyMaxPerUser,
     shareDailyMax: Number.isInteger(value.shareDailyMax) ? value.shareDailyMax : DEFAULT_CONFIG.shareDailyMax,
     shareGapMs: Number.isInteger(value.shareGapMs) ? value.shareGapMs : DEFAULT_CONFIG.shareGapMs,
     shareChannel: ['dm', 'comment', 'both'].includes(value.shareChannel) ? value.shareChannel : DEFAULT_CONFIG.shareChannel,
     sessionId: ['her', 'bili-whale', 'xiaojingyu-yuexi', 'xiaojingyu-yuexi-v2', 'xiaojingyu-yuexi-v3'].includes(value.sessionId) || !value.sessionId ? DEFAULT_CONFIG.sessionId : String(value.sessionId),
     legacySessionId: String(value.legacySessionId || DEFAULT_CONFIG.legacySessionId),
+    userSessionPrefix: String(value.userSessionPrefix || DEFAULT_CONFIG.userSessionPrefix),
     sessionMode: value.sessionMode === 'legacy' ? 'legacy' : DEFAULT_CONFIG.sessionMode,
     agentPreset: String(value.agentPreset || DEFAULT_CONFIG.agentPreset),
     modelProvider: String(value.modelProvider || DEFAULT_CONFIG.modelProvider),

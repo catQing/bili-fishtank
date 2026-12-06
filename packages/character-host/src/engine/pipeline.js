@@ -10,7 +10,6 @@ import { isQuietHours } from './night-plan.js'
 import { describeMood, moodCause, formatRelationship, formatMemory, formatDialogue, rememberDialogue } from './expression.js'
 
 const SHANGHAI_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' })
-const COMMENT_SYSTEM = '你是一个 B 站角色回复生成器。严格按用户消息的要求输出 JSON，不要聊天，不要输出解释。'
 
 function jsonSlice(text) {
   const start = text.indexOf('{')
@@ -54,8 +53,7 @@ export async function processInbox({
   life,
   users,
   session,
-  ownerSession = null,
-  oneShot = null,
+  sessionFor = null,
   mode = 'legacy',
   dispatcher,
   config,
@@ -133,15 +131,20 @@ export async function processInbox({
       state.life.lastAutonomousReplyAt = now
     }
 
-    if (event.target?.kind === 'dm') {
+    const isDm = event.target?.kind === 'dm'
+    if (isDm) {
       const day = SHANGHAI_DAY.format(new Date(now))
       if (state.life.dmDay !== day) {
         state.life.dmDay = day
         state.life.dmRepliesToday = 0
       }
-      const owner = String(config.ownerUid ?? '')
-      const dmMax = Number(config.dmReplyDailyMax ?? 10)
-      if (!owner || uid !== owner || config.dmReplyEnabled === false || (state.life.dmRepliesToday ?? 0) >= dmMax) {
+      if (profile.dmDay !== day) {
+        profile.dmDay = day
+        profile.dmRepliesToday = 0
+      }
+      const perUserMax = Number(config.dmReplyDailyMaxPerUser ?? 5)
+      const globalMax = Number(config.dmReplyDailyMax ?? 30)
+      if (config.dmReplyEnabled === false || (profile.dmRepliesToday ?? 0) >= perUserMax || (state.life.dmRepliesToday ?? 0) >= globalMax) {
         remember(event.eventId)
         processed += 1
         persist?.(state)
@@ -157,7 +160,7 @@ export async function processInbox({
       continue
     }
 
-    if (classification.intent !== 'owner' && isQuietHours(now)) {
+    if (!isDm && classification.intent !== 'owner' && isQuietHours(now)) {
       remember(event.eventId)
       processed += 1
       persist?.(state)
@@ -167,13 +170,13 @@ export async function processInbox({
     const energy = state.life.mood?.energy ?? 0.5
     const social = state.life.mood?.social ?? 0.5
     const engagement = Math.min(0.95, 0.15 + energy * 0.35 + social * 0.25 + ((profile.affinity ?? 55) - 50) / 200)
-    if (classification.intent !== 'owner' && random() > engagement) {
+    if (!isDm && classification.intent !== 'owner' && random() > engagement) {
       remember(event.eventId)
       processed += 1
       persist?.(state)
       continue
     }
-    if (prompted >= maxPrompts && classification.intent !== 'owner') {
+    if (!isDm && prompted >= maxPrompts && classification.intent !== 'owner') {
       remember(event.eventId)
       processed += 1
       persist?.(state)
@@ -183,9 +186,11 @@ export async function processInbox({
     const recalled = memoryRecall
       ? await memoryRecall(uid, event.payload?.text ?? '')
       : recallMemories(memories, { uid, text: event.payload?.text ?? '', limit: 5 })
-    const split = mode === 'split' && ownerSession && typeof oneShot === 'function'
-    const ownerDm = split && event.target?.kind === 'dm'
+    const split = mode === 'split' && typeof sessionFor === 'function'
     const recent = formatDialogue(profile.dialogue).split('\n').filter(Boolean)
+    const scene = split
+      ? (isDm ? '这是私信，只有你和 TA 能看到。' : '这是公开评论，很多人能看到；不要提及私信内容。')
+      : ''
     const prompt = composeReplyPrompt({
       identity: config.identity,
       state: stateLine(state.life),
@@ -196,28 +201,25 @@ export async function processInbox({
         .slice(0, 3)
         .map((meme) => `「${meme.term}」：${meme.meaning}`),
       recent,
+      scene,
       message: event.payload?.text ?? '',
-      omitIdentity: ownerDm,
-      omitStyle: ownerDm,
-      omitRecent: ownerDm,
-      plain: ownerDm
+      omitIdentity: split,
+      omitStyle: split,
+      omitRecent: split,
+      plain: split && isDm
     })
 
     let assistantText = ''
     try {
       prompted += 1
-      logger('[character-host] prompt sent', { eventId: event.eventId, uid, prompt, mode, ownerDm })
-      if (ownerDm) {
-        const response = await ownerSession.prompt(prompt)
-        const raw = await extractText(response)
-        logger('[character-host] model response', { eventId: event.eventId, uid, text: raw, mode: 'owner' })
+      const activeSession = split ? sessionFor(uid) : session
+      logger('[character-host] prompt sent', { eventId: event.eventId, uid, prompt, mode, dm: isDm })
+      const raw = await extractText(await activeSession.prompt(prompt))
+      logger('[character-host] model response', { eventId: event.eventId, uid, text: raw, mode: split ? (isDm ? 'dm' : 'comment') : 'legacy' })
+      if (split && isDm) {
         assistantText = parsePlainReply(raw)
-        if (assistantText === '') logger('[character-host] 主人回复为空', { eventId: event.eventId })
+        if (assistantText === '') logger('[character-host] 私信回复为空', { eventId: event.eventId })
       } else {
-        const raw = split
-          ? await oneShot({ prompt, system: COMMENT_SYSTEM, purpose: 'comment' })
-          : await extractText(await session.prompt(prompt))
-        logger('[character-host] model response', { eventId: event.eventId, uid, text: raw, mode: split ? 'comment' : 'legacy' })
         const decision = parseReplyDecision(jsonSlice(raw))
         if (!decision.ok) {
           logger('[character-host] 回复 JSON 不合法', { eventId: event.eventId, reason: decision.reason })
@@ -248,11 +250,12 @@ export async function processInbox({
             if (result?.ok) {
               replies += 1
               state.life.dmRepliesToday = (state.life.dmRepliesToday ?? 0) + 1
+              profile.dmRepliesToday = (profile.dmRepliesToday ?? 0) + 1
             } else {
               logger('[character-host] 私信发送失败', { eventId: event.eventId, result })
             }
           } else {
-            logger('[character-host] 未配置 dispatcher，跳过私信发送')
+            logger('[character-host] 未配置私信发送')
           }
         } else {
           logger(`[character-host] ${event.target?.kind ?? 'unknown'} 暂不支持主动回复`)

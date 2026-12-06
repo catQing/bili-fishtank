@@ -195,32 +195,46 @@ export function apply(ctx, options = {}) {
     logger('[character-host] split 模式缺少 llm 服务，后台任务会失败')
   }
 
-  const chatSession = createDshSession({
-    controller: ctx.sessionController,
-    workspaceController,
-    cwd: config.sessionCwd,
-    waitForAssistant,
-    agentPreset: sessionMode === 'split' ? config.agentPreset : undefined,
-    sessionId: sessionMode === 'legacy'
-      ? config.legacySessionId
-      : String(
-          life.sessionId && !['her', 'bili-whale', 'xiaojingyu-yuexi', 'xiaojingyu-yuexi-v2', 'xiaojingyu-yuexi-v3'].includes(life.sessionId)
-            ? life.sessionId
-            : config.sessionId
-        ),
-    onSessionId: (id) => {
-      life.sessionId = id
-      writeJsonAtomic(paths.life, life)
+  const legacySession = sessionMode === 'legacy'
+    ? createDshSession({
+        controller: ctx.sessionController,
+        workspaceController,
+        cwd: config.sessionCwd,
+        waitForAssistant,
+        sessionId: config.legacySessionId
+      })
+    : null
+  const userSessionPrefix = String(config.userSessionPrefix || 'yuexi')
+  const userSessions = new Map()
+  const userIdFor = (uid) => `${userSessionPrefix}-u-${String(uid)}`
+  const sessionFor = (uid) => {
+    if (sessionMode === 'legacy') return legacySession
+    const id = userIdFor(uid)
+    let session = userSessions.get(id)
+    if (!session) {
+      session = createDshSession({
+        controller: ctx.sessionController,
+        workspaceController,
+        cwd: config.sessionCwd,
+        waitForAssistant,
+        agentPreset: config.agentPreset,
+        sessionId: id
+      })
+      userSessions.set(id, session)
     }
-  })
+    return session
+  }
   const previewSession = createDshSession({
     controller: ctx.sessionController,
     workspaceController,
     cwd: config.sessionCwd,
     waitForAssistant,
     agentPreset: sessionMode === 'split' ? config.agentPreset : undefined,
-    sessionId: `${config.sessionId}-preview${sessionMode === 'split' ? '6' : '4'}`
+    sessionId: `${userSessionPrefix}-preview`
   })
+  const ownerSessionId = sessionMode === 'legacy'
+    ? config.legacySessionId
+    : userIdFor(config.ownerUid || 'owner')
 
   const legacyPromptText = [
     '[角色系统设定]',
@@ -282,17 +296,17 @@ export function apply(ctx, options = {}) {
     ? ctx.on('agent/created', ({ agent }) => {
         const id = String(agent?.id ?? '')
         if (sessionMode === 'split') {
-          if (id === String(chatSession.sessionId) || id === String(previewSession.sessionId)) registerSplitPrompt(agent)
+          if (id === previewSession.sessionId || id.startsWith(`${userSessionPrefix}-u-`)) registerSplitPrompt(agent)
           return
         }
-        if (id === String(chatSession.sessionId)) registerLegacyPrompt(agent)
+        if (legacySession && id === legacySession.sessionId) registerLegacyPrompt(agent)
       })
     : null
 
   const taskSystem = '你是一个后台任务处理器。严格按用户消息的要求输出，只输出要求的 JSON，不要聊天，不要输出解释。'
   const promptTask = sessionMode === 'split'
     ? (text) => oneShot({ prompt: text, system: taskSystem })
-    : (text) => chatSession.prompt(text, AbortSignal.timeout(sessionTimeoutMs))
+    : (text) => legacySession.prompt(text, AbortSignal.timeout(sessionTimeoutMs))
 
   const inbox = createInbox(path.dirname(paths.inbox))
   const outbox = createOutbox(path.dirname(paths.outbox))
@@ -391,7 +405,7 @@ export function apply(ctx, options = {}) {
           interests: life.interests ?? [],
           autonomousRepliesToday: life.autonomousRepliesToday ?? 0,
           autonomousRepliesPerDay: config.autonomousRepliesPerDay ?? 5,
-          sessionId: chatSession.sessionId,
+          sessionId: ownerSessionId,
           sessionMode,
           agentPreset: sessionMode === 'split' ? config.agentPreset : null,
           modelProvider: config.modelProvider,
@@ -976,9 +990,8 @@ export function apply(ctx, options = {}) {
         inbox,
         life,
         users,
-        session: chatSession,
-        ownerSession: sessionMode === 'split' ? chatSession : null,
-        oneShot: sessionMode === 'split' ? oneShot : null,
+        session: legacySession,
+        sessionFor: sessionMode === 'split' ? sessionFor : null,
         mode: sessionMode,
         dispatcher,
         config,
@@ -1077,7 +1090,8 @@ export function apply(ctx, options = {}) {
     if (typeof removeAgentCreated === 'function') removeAgentCreated()
     for (const dispose of apiDisposers) dispose()
   })
-  ctx.provide?.('characterHost', { session: chatSession, ownerSession: chatSession, oneShot, sessionMode, ingestScheduler, proactiveScheduler, config })
+  const characterSession = sessionMode === 'split' ? sessionFor(config.ownerUid || 'owner') : legacySession
+  ctx.provide?.('characterHost', { session: characterSession, sessionFor, previewSession, oneShot, sessionMode, ingestScheduler, proactiveScheduler, config })
 }
 
 export default { name: 'character-host', inject, apply }

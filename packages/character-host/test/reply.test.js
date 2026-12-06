@@ -113,6 +113,18 @@ test('owner prompt omits recent history and asks for plain text', () => {
   assert.doesNotMatch(prompt, /\[任务\]/)
 })
 
+test('prompt can mark a public or private scene', () => {
+  const prompt = composeReplyPrompt({
+    identity: '你是月汐',
+    state: '平静',
+    relationship: '主人',
+    message: '在吗',
+    scene: '这是公开评论，不要提及私信内容。'
+  })
+  assert.match(prompt, /\[场景\]\n这是公开评论，不要提及私信内容。/)
+  assert.ok(prompt.indexOf('[场景]') < prompt.indexOf('[这条消息]'))
+})
+
 test('plain replies unwrap a fenced block or a legacy JSON decision', () => {
   assert.equal(parsePlainReply('嗯。'), '嗯。')
   assert.equal(parsePlainReply('```json\n{"action":"reply","text":"在呢","reason":"x"}\n```'), '在呢')

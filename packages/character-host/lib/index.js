@@ -117,7 +117,7 @@ export function apply(ctx, options = {}) {
           vectorStore,
           embed: (texts) => embedTexts(texts, { apiKey }),
           rerankFn: (query, documents, options) => rerank(query, documents, { apiKey, ...options }),
-          filters: { uid, scene: 'reply' },
+          filters: { uid, scene: 'private-reply' },
           limit: 5
         })
         if (rows.length > 0) {

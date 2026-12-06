@@ -110,6 +110,23 @@ test('low energy and low social mood make her quieter', async () => {
   assert.equal(result.life.handledEvents.includes('e7'), true)
 })
 
+test('owner messages bypass the mood-based quiet gate', async () => {
+  let prompts = 0
+  const life = initialLifeState()
+  life.mood.energy = 0
+  life.mood.social = 0
+  await processInbox({
+    inbox: memoryInbox([event({ eventId: 'e8', payload: { text: '在吗' } })]),
+    life,
+    users: {},
+    session: { prompt: async () => { prompts += 1; return '{"action":"skip","reason":"x"}' } },
+    dispatcher: null,
+    config: { ...config, ownerUid: '10001' },
+    random: () => 0.99
+  })
+  assert.equal(prompts, 1)
+})
+
 test('pipeline never prompts for harassment and still marks it handled', async () => {
   let prompts = 0
   const result = await processInbox({

@@ -32,7 +32,8 @@ mkdir -p ~/.dsh/whale-bili
 cp packages/character-host/config.example.json ~/.dsh/whale-bili/config.json
 ```
 
-- `ownerUid`：主人 UID；留空时用 `bili auth status` 自动获取
+- `selfUid`：月汐自己的 B 站 UID，用于过滤自己发的评论/私信；留空时用 `bili auth status` 自动获取
+- `ownerUid`：主人 UID，用于「主人优先回复」和关系记忆；与 `selfUid` 分开
 - `watchBvids`：要轮询评论的视频 BV 号列表
 - `dmEnabled`：是否轮询私信会话
 - `ingestMs` / `tickMs`：轮询与主动动态 tick 间隔

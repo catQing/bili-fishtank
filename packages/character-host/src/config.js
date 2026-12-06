@@ -3,6 +3,7 @@ import { paths } from './paths.js'
 
 export const DEFAULT_CONFIG = {
   sessionId: 'her',
+  selfUid: '',
   ownerUid: '',
   watchBvids: [],
   dmEnabled: true,

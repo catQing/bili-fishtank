@@ -142,14 +142,14 @@ export function apply(ctx, options = {}) {
   const runBili = cliPath ? createRunBili(cliPath) : null
   const readers = runBili ? cliReaders(runBili) : null
   const dispatcher = runBili ? createDispatcher({ runBili, outbox }) : null
-  let ownerUid = String(config.ownerUid || '')
-  let warnedOwner = false
+  let selfUid = String(config.selfUid || '')
+  let warnedSelf = false
 
-  async function resolveOwnerUid() {
-    if (ownerUid || !runBili) return ownerUid
+  async function resolveSelfUid() {
+    if (selfUid || !runBili) return selfUid
     const status = await runBili(['auth', 'status'])
-    if (status?.ok && status.data?.mid !== undefined) ownerUid = String(status.data.mid)
-    return ownerUid
+    if (status?.ok && status.data?.mid !== undefined) selfUid = String(status.data.mid)
+    return selfUid
   }
 
   function refreshPause() {
@@ -316,16 +316,16 @@ export function apply(ctx, options = {}) {
     onTick: async (now) => {
       if (!readers || refreshPause()) return
       await maybeBrowse(now)
-      const uid = await resolveOwnerUid()
+      const uid = await resolveSelfUid()
       if (!uid) {
-        if (!warnedOwner) logger('[character-host] 无法确定 ownerUid，事件轮询暂停')
-        warnedOwner = true
+        if (!warnedSelf) logger('[character-host] 无法确定 selfUid，事件轮询暂停')
+        warnedSelf = true
         return
       }
       const polled = await pollInbox({
         config,
         inbox,
-        ownerUid: uid,
+        selfUid: uid,
         readComments: readers.readComments,
         listSessions: readers.listSessions,
         readMessages: readers.readMessages,

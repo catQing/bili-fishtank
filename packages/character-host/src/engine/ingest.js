@@ -1,5 +1,5 @@
-function isOwnEvent(event, ownerUid) {
-  return ownerUid !== '' && String(event?.actor?.uid ?? '') === String(ownerUid)
+function isOwnEvent(event, selfUid) {
+  return selfUid !== '' && String(event?.actor?.uid ?? '') === String(selfUid)
 }
 
 function sessionTalkerId(session) {
@@ -13,7 +13,7 @@ export async function pollInbox({
   cookie,
   config,
   inbox,
-  ownerUid = '',
+  selfUid = '',
   readComments,
   listSessions,
   readMessages,
@@ -32,7 +32,7 @@ export async function pollInbox({
         continue
       }
       for (const event of result?.data?.events ?? []) {
-        if (isOwnEvent(event, ownerUid)) continue
+        if (isOwnEvent(event, selfUid)) continue
         if (await inbox.append(event)) added += 1
         else skipped += 1
       }
@@ -62,7 +62,7 @@ export async function pollInbox({
             continue
           }
           for (const event of result?.data?.events ?? []) {
-            if (isOwnEvent(event, ownerUid)) continue
+            if (isOwnEvent(event, selfUid)) continue
             if (await inbox.append(event)) added += 1
             else skipped += 1
           }

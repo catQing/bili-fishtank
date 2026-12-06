@@ -34,7 +34,7 @@ test('pollInbox reads watched comments and DM sessions, filtering own events', a
   const inbox = createInbox(tempDir())
   const result = await pollInbox({
     cookie: 'SESSDATA=x',
-    ownerUid: '9',
+    selfUid: '9',
     config: { watchBvids: ['BV1xx'], dmEnabled: true, dmSessions: 2 },
     inbox,
     readComments: async ({ bvid, ps }) => {
@@ -59,7 +59,7 @@ test('pollInbox keeps going after a reader failure and reports it', async () => 
   const inbox = createInbox(tempDir())
   const result = await pollInbox({
     cookie: 'x',
-    ownerUid: '9',
+    selfUid: '9',
     config: { watchBvids: ['BVbad', 'BVok'], dmEnabled: false },
     inbox,
     readComments: async ({ bvid }) => {

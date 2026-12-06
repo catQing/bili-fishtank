@@ -61,6 +61,16 @@ test('cordis.patch.yml declares the plugin id and name', () => {
   assert.match(text, /name:\s*bili-fishtank/)
 })
 
+test('cordis.patch.yml declares a tool-free character preset', () => {
+  const file = path.join(ROOT, 'cordis.patch.yml')
+  const text = fs.readFileSync(file, 'utf8')
+  assert.match(text, /id:\s*preset-yuexi/)
+  assert.match(text, /name:\s*'@deepseek-ai\/dsh-agent-preset'/)
+  assert.match(text, /\bid:\s*yuexi\b/)
+  assert.doesNotMatch(text, /tool-fs|tool-bash|tool-pwsh|tool-web|tool-subagent/)
+  assert.doesNotMatch(text, /skill-filesystem|tool-skill|agent-instructions/)
+})
+
 test('lib/index.js exposes named apply and inject exports', async () => {
   const plugin = await import(pathToFileURL(ENTRY).href)
   assert.equal(typeof plugin.apply, 'function')

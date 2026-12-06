@@ -4,3 +4,24 @@
 - insert:
     - id: bili-fishtank
       name: bili-fishtank
+    # The character's owner-chat preset: no tools, no skills, no coding
+    # instructions. The plugin supplies the complete persona section at
+    # agent/created; compaction keeps a long conversation bounded.
+    - id: preset-yuexi
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: yuexi
+        name: 小鲸鱼月汐
+        description: 主人私信会话；只保留角色人格，不挂工具
+        order: 5
+        plugins:
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'

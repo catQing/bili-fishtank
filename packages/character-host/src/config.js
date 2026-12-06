@@ -4,6 +4,10 @@ import { paths } from './paths.js'
 export const DEFAULT_CONFIG = {
   sessionId: 'xiaojingyu-yuexi-v4',
   sessionCwd: paths.work,
+  sessionMode: 'split',
+  agentPreset: 'yuexi',
+  modelProvider: 'google',
+  model: 'gemini-3.5-flash-lite',
   selfUid: '',
   ownerUid: '',
   ownerName: '',
@@ -95,6 +99,16 @@ export function sanitizeConfigPatch(input, current = DEFAULT_CONFIG) {
     if (value !== '' && value.length <= 128) next.sessionId = value
     else errors.push('sessionId 不能为空且不能超过 128 字符')
   }
+  if (input.sessionMode !== undefined) {
+    if (!['split', 'legacy'].includes(input.sessionMode)) errors.push('sessionMode 必须是 split/legacy')
+    else next.sessionMode = input.sessionMode
+  }
+  for (const key of ['agentPreset', 'modelProvider', 'model']) {
+    if (input[key] === undefined) continue
+    const value = String(input[key]).trim()
+    if (value !== '' && value.length <= 128) next[key] = value
+    else errors.push(`${key} 不能为空且不能超过 128 字符`)
+  }
   if (input.ownerName !== undefined) {
     const value = String(input.ownerName).trim()
     if (value.length <= 50) next.ownerName = value
@@ -172,6 +186,10 @@ export function readConfig(file = paths.config) {
     shareGapMs: Number.isInteger(value.shareGapMs) ? value.shareGapMs : DEFAULT_CONFIG.shareGapMs,
     shareChannel: ['dm', 'comment', 'both'].includes(value.shareChannel) ? value.shareChannel : DEFAULT_CONFIG.shareChannel,
     sessionId: ['her', 'bili-whale', 'xiaojingyu-yuexi', 'xiaojingyu-yuexi-v2', 'xiaojingyu-yuexi-v3'].includes(value.sessionId) || !value.sessionId ? DEFAULT_CONFIG.sessionId : String(value.sessionId),
+    sessionMode: value.sessionMode === 'legacy' ? 'legacy' : DEFAULT_CONFIG.sessionMode,
+    agentPreset: String(value.agentPreset || DEFAULT_CONFIG.agentPreset),
+    modelProvider: String(value.modelProvider || DEFAULT_CONFIG.modelProvider),
+    model: String(value.model || DEFAULT_CONFIG.model),
     sessionCwd: String(value.sessionCwd || DEFAULT_CONFIG.sessionCwd),
     siliconflowApiKey: String(value.siliconflowApiKey || process.env.SILICONFLOW_API_KEY || '')
   }

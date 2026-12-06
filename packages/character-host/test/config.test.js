@@ -30,6 +30,32 @@ test('sanitizeConfigPatch rejects invalid fields instead of writing them', () =>
   assert.equal(result.config.ownerUid, DEFAULT_CONFIG.ownerUid)
 })
 
+test('session routing defaults to the clean split path', () => {
+  assert.equal(DEFAULT_CONFIG.sessionMode, 'split')
+  assert.equal(DEFAULT_CONFIG.agentPreset, 'yuexi')
+  assert.equal(DEFAULT_CONFIG.modelProvider, 'google')
+  assert.equal(DEFAULT_CONFIG.model, 'gemini-3.5-flash-lite')
+})
+
+test('sanitizeConfigPatch accepts a legacy rollback switch and model override', () => {
+  const result = sanitizeConfigPatch({
+    sessionMode: 'legacy',
+    agentPreset: 'standard',
+    modelProvider: 'google',
+    model: 'gemini-4-argon'
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.config.sessionMode, 'legacy')
+  assert.equal(result.config.agentPreset, 'standard')
+  assert.equal(result.config.model, 'gemini-4-argon')
+})
+
+test('sanitizeConfigPatch rejects an unknown session mode', () => {
+  const result = sanitizeConfigPatch({ sessionMode: 'both' })
+  assert.equal(result.ok, false)
+  assert.match(result.errors.join('\n'), /sessionMode/)
+})
+
 test('publicConfig never returns the API key', () => {
   const value = publicConfig({ ...DEFAULT_CONFIG, siliconflowApiKey: 'secret' })
   assert.equal(value.siliconflowApiKey, undefined)

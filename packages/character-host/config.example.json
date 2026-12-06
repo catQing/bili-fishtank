@@ -1,5 +1,9 @@
 {
-  "sessionId": "her",
+  "sessionId": "xiaojingyu-yuexi-v4",
+  "sessionMode": "split",
+  "agentPreset": "yuexi",
+  "modelProvider": "google",
+  "model": "gemini-3.5-flash-lite",
   "selfUid": "",
   "ownerUid": "",
   "dmEnabled": true,

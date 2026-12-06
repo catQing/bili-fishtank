@@ -219,7 +219,7 @@ export function apply(ctx, options = {}) {
     cwd: config.sessionCwd,
     waitForAssistant,
     agentPreset: sessionMode === 'split' ? config.agentPreset : undefined,
-    sessionId: `${config.sessionId}-preview${sessionMode === 'split' ? '5' : '4'}`
+    sessionId: `${config.sessionId}-preview${sessionMode === 'split' ? '6' : '4'}`
   })
 
   const legacyPromptText = [
@@ -241,6 +241,12 @@ export function apply(ctx, options = {}) {
         order: 0,
         complete: true,
         text: config.identity
+      })
+      agent.ctx.systemPrompt.context({
+        name: 'working-directory:current',
+        order: agent.ctx.systemPrompt.getContextOrder?.('WORKING_DIRECTORY') ?? 100,
+        required: true,
+        text: ''
       })
     } catch (error) {
       logger('[character-host] 角色 system prompt 注册失败', {

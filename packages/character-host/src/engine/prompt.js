@@ -13,6 +13,6 @@ export function composeReplyPrompt({ identity, state, relationship, memories = [
     `[最近对话]\n${recent.length ? recent.join('\n') : '（无）'}`,
     `[这条消息]\n${message}`,
     `[平台边界]\n${boundaries || DEFAULT_BOUNDARIES}`,
-    `[任务]\n先在脑子里产生真实反应，再把这个反应写成 text；通常 1-3 句，可以更短。不要为了完整而补结尾。只输出 JSON：{"action":"reply|skip","text":"...","reason":"..."}`
+    `[任务]\n按当下真实反应写 text；可以只有一句或几个字，也可以普通地回答。不要为了有趣、亲近或完整而加话、加包袱、加收尾。只输出 JSON：{"action":"reply|skip","text":"...","reason":"..."}`
   ].join('\n\n')
 }

@@ -34,7 +34,7 @@ test('dialogue retention is bounded', () => {
 
 test('style rules explicitly reject assistant habits', () => {
   assert.match(STYLE_RULES, /不要客服\/心理咨询腔/)
-  assert.match(STYLE_RULES, /不要写成完整小作文/)
+  assert.match(STYLE_RULES, /不要每次写成/)
   assert.match(STYLE_RULES, /不要每段都升华/)
   assert.equal(moodCause({ intent: 'praise' }), '刚被夸了一下')
 })

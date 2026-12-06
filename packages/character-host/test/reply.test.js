@@ -88,7 +88,7 @@ test('prompt includes every block heading in order', () => {
   assert.match(prompt, /\[最近对话\]\n他：晚安\n你：晚安/)
   assert.match(prompt, /\[平台边界\]\n只回公开内容/)
   assert.ok(prompt.includes('只输出 JSON：{"action":"reply|skip","text":"...","reason":"..."}'))
-  assert.match(prompt, /先产生即时反应/)
+  assert.match(prompt, /先判断这句话/)
   assert.match(prompt, /不要客服\/心理咨询腔/)
 })
 

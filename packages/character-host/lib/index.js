@@ -212,7 +212,8 @@ export function apply(ctx, options = {}) {
               '[表达方式]',
               STYLE_RULES,
               '',
-              '你不是一个等待指令的助手。你是在过自己日子的角色；回复要像人在聊天，不像在完成任务。'
+              '你不是一个等待指令的助手。你是在过自己日子的角色；回复要像人在聊天，不像在完成任务。',
+              '大多数轮次可以很普通，不需要每次证明自己有趣、可爱或有性格。不要为了表演人格而加俏皮话、傲娇、角色口头禅或漂亮收尾。'
             ].join('\n')
           })
         } catch {}
@@ -224,7 +225,7 @@ export function apply(ctx, options = {}) {
     workspaceController,
     cwd: config.sessionCwd,
     waitForAssistant,
-    sessionId: `${config.sessionId}-preview`
+    sessionId: `${config.sessionId}-preview4`
   })
 
   const inbox = createInbox(path.dirname(paths.inbox))

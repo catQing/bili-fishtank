@@ -4,7 +4,7 @@ import { HttpsProxyAgent } from 'https-proxy-agent'
 import { getProxyForUrl } from 'proxy-from-env'
 import { PATH, numberField, bytesField, message, encodeFrame, decodeFrame, decodeNotify } from './dm-push-protocol.js'
 
-const URL = 'wss://broadcast.chat.bilibili.com:7826/sub'
+const WS_URL = 'wss://broadcast.chat.bilibili.com:7826/sub'
 
 export function createDmPush({
   cookie,
@@ -55,7 +55,7 @@ export function createDmPush({
   }
 
   function proxyAgent() {
-    const proxy = getProxyForUrl(URL)
+    const proxy = getProxyForUrl(WS_URL)
     return proxy && /^https?:$/.test(new URL(proxy).protocol) ? new HttpsProxyAgent(proxy) : undefined
   }
 
@@ -170,7 +170,7 @@ export function createDmPush({
     let socket
     try {
       const agent = proxyAgent()
-      socket = new WebSocket(URL, 'proto', {
+      socket = new WebSocket(WS_URL, 'proto', {
         headers: {
           Cookie: cookie,
           Origin: 'https://message.bilibili.com',

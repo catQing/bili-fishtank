@@ -158,6 +158,7 @@ export function apply(ctx, options = {}) {
     return life.paused
   }
 
+  let warnedBrowse = false
   async function maybeBrowse(now) {
     if (config.browseEnabled === false || !runBili) return
     if (now - (life.lastBrowseAt ?? 0) < config.browseMs) return
@@ -167,6 +168,9 @@ export function apply(ctx, options = {}) {
       const video = result.data.videos[Math.floor(Math.random() * result.data.videos.length)]
       life.lastWatched = { ...video, watchedAt: now }
       logger(`[character-host] 刚看了《${video.title}》`)
+    } else if (!warnedBrowse) {
+      logger(`[character-host] 热门视频读取失败: ${result?.code ?? 'UNKNOWN'} ${result?.message ?? ''}`)
+      warnedBrowse = true
     }
     writeJsonAtomic(paths.life, life)
   }

@@ -1,0 +1,13 @@
+{
+  "name": "@fishtank/character-host",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": { ".": "./lib/index.js" },
+  "dependencies": {
+    "@fishtank/shared": "*",
+    "@fishtank/bili-tools": "*",
+    "@lancedb/lancedb": "^0.17.0",
+    "zod": "^3.24.1"
+  }
+}

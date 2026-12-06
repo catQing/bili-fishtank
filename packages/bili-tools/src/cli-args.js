@@ -1,3 +1,5 @@
+import { BiliError } from '@fishtank/shared'
+
 // 布尔 flag 永远不消费后面的 token，避免 `--json BV...` 把 BV 号当成 flag 值。
 export const BOOLEAN_FLAGS = new Set([
   'json',
@@ -26,7 +28,19 @@ export function parseArgs(argv) {
     const body = token.slice(2)
     const separator = body.indexOf('=')
     if (separator >= 0) {
-      flags[body.slice(0, separator)] = body.slice(separator + 1)
+      const key = body.slice(0, separator)
+      const value = body.slice(separator + 1)
+      if (BOOLEAN_FLAGS.has(key)) {
+        if (value === 'true') {
+          flags[key] = true
+        } else if (value === 'false') {
+          flags[key] = false
+        } else {
+          throw new BiliError('BAD_ARGUMENTS', `布尔 flag --${key} 只接受 true 或 false：${value}`)
+        }
+      } else {
+        flags[key] = value
+      }
       continue
     }
     if (BOOLEAN_FLAGS.has(body)) {

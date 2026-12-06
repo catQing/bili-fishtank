@@ -1,4 +1,4 @@
-import { BiliError } from '@fishtank/shared'
+import { BiliError, newRequestId } from '@fishtank/shared'
 import { parseArgs } from './cli-args.js'
 import { CRED_PATH, readCredentials, cookieHeader, writeCredentials } from './credentials.js'
 import { authStatus } from './commands/auth.js'
@@ -47,11 +47,49 @@ const COMMANDS = new Set([
   'follow'
 ])
 
+const REQUIRED_FLAGS = {
+  thread: ['oid', 'root'],
+  comment: ['oid', 'message'],
+  dynamic: ['text'],
+  like: ['bvid'],
+  fav: ['aid', 'media'],
+  follow: ['fid']
+}
+
+const hasValue = (value) => typeof value === 'string' && value.trim() !== ''
+
 const outputJson = (io, value) => io.stdout.write(JSON.stringify(value) + '\n')
 
 function usageError(io, message) {
   io.stderr.write(`用法错误: ${message}\n${USAGE}`)
   return 2
+}
+
+function requiredError(command, flags, positional) {
+  if (command === 'comments' && !hasValue(positional[0])) {
+    return 'comments 需要 <bvid>'
+  }
+  if (command === 'dynamic-comments' && !hasValue(positional[0])) {
+    return 'dynamic-comments 需要 <dynamicId>'
+  }
+  if (command === 'dm') {
+    if (flags.sessions && flags.messages) {
+      return 'dm 的 --sessions 与 --messages 只能指定一个'
+    }
+    if (!flags.sessions && !flags.messages) {
+      return 'dm 需要 --sessions 或 --messages --talker <id>'
+    }
+    if (flags.messages && !hasValue(flags.talker)) {
+      return 'dm --messages 需要 --talker <id>'
+    }
+    return null
+  }
+  const names = REQUIRED_FLAGS[command]
+  if (!names) return null
+  const missing = names.filter((name) => !hasValue(flags[name]))
+  return missing.length > 0
+    ? `${command} 需要 ${missing.map((name) => `--${name}`).join('、')}`
+    : null
 }
 
 // 命令行传进来的数字参数是字符串；未提供时保持 undefined 以使用命令默认值。
@@ -62,39 +100,58 @@ function integerFlag(value) {
 }
 
 async function runLogin(flags, io) {
-  const { url, qrcodeKey } = await startQrLogin()
-  await renderQrToTerminal(url, io.stdout)
-  const result = await pollQrLogin({ qrcodeKey })
-  if (!result.done) {
-    if (result.reason === 'no-cookies') {
-      throw new BiliError('QR_NO_COOKIES', '扫码成功但没有返回登录凭据')
+  const requestId = newRequestId()
+  try {
+    const { url, qrcodeKey } = await startQrLogin()
+    // stdout 只保留最终 JSON，二维码渲染到 stderr。
+    await renderQrToTerminal(url, io.stderr)
+    const result = await pollQrLogin({ qrcodeKey })
+    if (!result.done) {
+      if (result.reason === 'no-cookies') {
+        throw new BiliError('QR_NO_COOKIES', '扫码成功但没有返回登录凭据')
+      }
+      if (result.reason === 'expired') {
+        throw new BiliError('QR_EXPIRED', '二维码已失效，请重新登录')
+      }
+      if (result.reason === 'timeout') {
+        throw new BiliError('QR_TIMEOUT', '等待扫码超时，请重新登录')
+      }
     }
-    if (result.reason === 'expired') {
-      throw new BiliError('QR_EXPIRED', '二维码已失效，请重新登录')
+    const cookies = result.cookies
+    const cookieFile = flags['cookie-file'] ?? CRED_PATH
+    writeCredentials({
+      sessdata: cookies.SESSDATA,
+      bili_jct: cookies.bili_jct,
+      buvid3: cookies.buvid3,
+      dede_user_id: cookies.DedeUserID
+    }, cookieFile)
+    outputJson(io, {
+      ok: true,
+      code: 0,
+      message: '登录成功',
+      requestId,
+      data: { mid: cookies.DedeUserID ?? null }
+    })
+    return 0
+  } catch (error) {
+    if (error && typeof error === 'object' && !error.requestId) {
+      error.requestId = requestId
     }
-    if (result.reason === 'timeout') {
-      throw new BiliError('QR_TIMEOUT', '等待扫码超时，请重新登录')
-    }
+    throw error
   }
-  const cookies = result.cookies
-  const cookieFile = flags['cookie-file'] ?? CRED_PATH
-  writeCredentials({
-    sessdata: cookies.SESSDATA,
-    bili_jct: cookies.bili_jct,
-    buvid3: cookies.buvid3,
-    dede_user_id: cookies.DedeUserID
-  }, cookieFile)
-  outputJson(io, {
-    ok: true,
-    code: 0,
-    message: '登录成功',
-    data: { mid: cookies.DedeUserID ?? null }
-  })
-  return 0
 }
 
 export async function runCli(argv, io = { stdout: process.stdout, stderr: process.stderr }) {
-  const { command, flags, positional } = parseArgs(argv)
+  let parsed
+  try {
+    parsed = parseArgs(argv)
+  } catch (error) {
+    if (error && typeof error === 'object' && error.code === 'BAD_ARGUMENTS') {
+      return usageError(io, error.message)
+    }
+    throw error
+  }
+  const { command, flags, positional } = parsed
   if (!command || command === 'help' || command === '--help') {
     io.stdout.write(USAGE)
     return 0
@@ -103,15 +160,20 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
     io.stderr.write(`未知命令: ${command}\n${USAGE}`)
     return 2
   }
+  if (flags.help) {
+    io.stdout.write(USAGE)
+    return 0
+  }
   const cookieFile = flags['cookie-file']
   if (cookieFile !== undefined && (typeof cookieFile !== 'string' || cookieFile.trim() === '')) {
     return usageError(io, '--cookie-file 需要一个文件路径')
   }
+  const invalidParams = requiredError(command, flags, positional)
+  if (invalidParams) {
+    return usageError(io, invalidParams)
+  }
   if (command === 'auth' && (flags.login === true || positional[0] === 'login')) {
     return runLogin(flags, io)
-  }
-  if (command === 'dm' && !flags.sessions && !flags.messages) {
-    return usageError(io, 'dm 需要 --sessions 或 --messages --talker <id>')
   }
   const cookie = cookieHeader(readCredentials(cookieFile))
 
@@ -215,4 +277,6 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
     }))
     return 0
   }
+  // 兜底：COMMANDS 与分发分支未来不一致时不能静默成功。
+  return usageError(io, `命令未实现: ${command}`)
 }

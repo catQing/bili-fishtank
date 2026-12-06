@@ -7,33 +7,53 @@ import { runCli } from '../src/cli.js'
 
 const commentsFixture = JSON.parse(fs.readFileSync(new URL('./fixtures/comments.json', import.meta.url)))
 const sessionsFixture = JSON.parse(fs.readFileSync(new URL('./fixtures/sessions.json', import.meta.url)))
+const messagesFixture = JSON.parse(fs.readFileSync(new URL('./fixtures/messages.json', import.meta.url)))
 
 const BVID = 'BV1Mr1ezGEva'
+const AID = '1044400681921806345'
+const MEDIA_ID = '1044400681921806346'
+const FID = '1044400681921806347'
+const VIDEO_OID = '117710809734696'
 
 function captureIo() {
   let stdout = ''
   let stderr = ''
+  const write = (chunk, callback) => {
+    if (typeof callback === 'function') callback()
+  }
   return {
     io: {
-      stdout: { write: (chunk) => { stdout += chunk } },
-      stderr: { write: (chunk) => { stderr += chunk } }
+      stdout: { write: (chunk, callback) => { stdout += chunk; write(chunk, callback) } },
+      stderr: { write: (chunk, callback) => { stderr += chunk; write(chunk, callback) } }
     },
     get stdout() { return stdout },
     get stderr() { return stderr }
   }
 }
 
-function writeTempCredentials(t) {
+function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bili-cli-test-'))
-  const file = path.join(dir, 'credentials.json')
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+
+function tempCredentialPath(t) {
+  return path.join(tempDir(t), 'credentials.json')
+}
+
+function writeTempCredentials(t) {
+  const file = tempCredentialPath(t)
   fs.writeFileSync(file, JSON.stringify({
     sessdata: 'sessdata-test',
     bili_jct: 'csrf-test',
     buvid3: 'buvid-test',
     dede_user_id: '10001'
   }))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   return file
+}
+
+function missingCredentialPath() {
+  return path.join(os.tmpdir(), `bili-missing-${process.pid}-${Date.now()}-${Math.random()}.json`)
 }
 
 function mockFetch(t, handler) {
@@ -70,10 +90,20 @@ test('runCli prints usage for --help', async () => {
   assert.match(out.stdout, /用法/)
 })
 
+test('runCli returns usage for the --help flag before reading credentials', async () => {
+  const missing = missingCredentialPath()
+  for (const argv of [['auth', '--help'], ['comments', '--help']]) {
+    const out = captureIo()
+    const code = await runCli([...argv, '--cookie-file', missing], out.io)
+    assert.equal(code, 0, `expected usage exit for ${argv.join(' ')}`)
+    assert.match(out.stdout, /用法/)
+    assert.equal(out.stderr, '')
+  }
+})
+
 test('runCli rejects unknown commands without reading credentials', async () => {
   const out = captureIo()
-  const missing = path.join(os.tmpdir(), `bili-missing-${process.pid}-${Date.now()}.json`)
-  const code = await runCli(['frobnicate', '--cookie-file', missing], out.io)
+  const code = await runCli(['frobnicate', '--cookie-file', missingCredentialPath()], out.io)
   assert.equal(code, 2)
   assert.match(out.stderr, /未知命令/)
   assert.match(out.stderr, /用法/)
@@ -92,6 +122,15 @@ test('runCli rejects an empty --cookie-file with a usage error', async () => {
   const code = await runCli(['auth', '--cookie-file='], out.io)
   assert.equal(code, 2)
   assert.match(out.stderr, /用法错误|参数错误/)
+})
+
+test('runCli rejects an invalid boolean = value as a usage error', async () => {
+  for (const token of ['--unlike=1', '--unlike=yes', '--unlike=']) {
+    const out = captureIo()
+    const code = await runCli(['like', '--bvid', BVID, '--dry', token], out.io)
+    assert.equal(code, 2, `expected usage exit for ${token}`)
+    assert.match(out.stderr, /用法错误/)
+  }
 })
 
 test('runCli auth status prints account JSON and returns 0', async (t) => {
@@ -173,6 +212,277 @@ test('runCli dm --sessions prints sessions', async (t) => {
   assert.equal(payload.ok, true)
   assert.deepEqual(payload.data.sessions, sessionsFixture.session_list)
   assert.equal(calls.length, 1)
+})
+
+test('runCli dm --messages prints normalized events', async (t) => {
+  const file = writeTempCredentials(t)
+  const calls = mockFetch(t, (url) => {
+    if (url.includes('/fetch_session_msgs')) {
+      return jsonResponse({ code: 0, data: messagesFixture })
+    }
+    throw new Error(`unexpected url: ${url}`)
+  })
+
+  const out = captureIo()
+  const code = await runCli(['dm', '--messages', '--talker', '10001', '--cookie-file', file], out.io)
+  assert.equal(code, 0)
+  const payload = JSON.parse(out.stdout)
+  assert.equal(payload.data.events.length, 1)
+  assert.equal(payload.data.events[0].payload.text, '在吗')
+  const url = new URL(calls[0].url)
+  assert.equal(url.pathname, '/svr_sync/v1/svr_sync/fetch_session_msgs')
+  assert.equal(url.searchParams.get('talker_id'), '10001')
+})
+
+test('runCli thread prints normalized replies', async (t) => {
+  const file = writeTempCredentials(t)
+  const calls = mockFetch(t, (url) => {
+    if (url.includes('/x/v2/reply/reply')) {
+      return jsonResponse({ code: 0, data: commentsFixture })
+    }
+    throw new Error(`unexpected url: ${url}`)
+  })
+
+  const out = captureIo()
+  const code = await runCli([
+    'thread', '--oid', VIDEO_OID, '--root', '322299281793', '--bvid', BVID, '--cookie-file', file
+  ], out.io)
+  assert.equal(code, 0)
+  const payload = JSON.parse(out.stdout)
+  assert.equal(payload.data.events.length, 1)
+  assert.equal(payload.data.events[0].payload.text, '晚安')
+  const url = new URL(calls[0].url)
+  assert.equal(url.pathname, '/x/v2/reply/reply')
+  assert.equal(url.searchParams.get('oid'), VIDEO_OID)
+  assert.equal(url.searchParams.get('root'), '322299281793')
+  assert.equal(url.searchParams.get('type'), '1')
+  assert.equal(url.searchParams.get('ps'), '20')
+  assert.equal(url.searchParams.get('pn'), '1')
+})
+
+test('runCli dynamic-comments prints normalized events with flags', async (t) => {
+  const file = writeTempCredentials(t)
+  const calls = mockFetch(t, (url) => {
+    if (url.includes('/x/v2/reply')) {
+      return jsonResponse({ code: 0, data: commentsFixture })
+    }
+    throw new Error(`unexpected url: ${url}`)
+  })
+
+  const out = captureIo()
+  const code = await runCli([
+    'dynamic-comments', VIDEO_OID, '--type', '11', '--sort', 'time', '--ps', '20', '--pn', '2',
+    '--cookie-file', file
+  ], out.io)
+  assert.equal(code, 0)
+  const payload = JSON.parse(out.stdout)
+  assert.equal(payload.data.events.length, 1)
+  const url = new URL(calls[0].url)
+  assert.equal(url.pathname, '/x/v2/reply')
+  assert.equal(url.searchParams.get('type'), '11')
+  assert.equal(url.searchParams.get('oid'), VIDEO_OID)
+  assert.equal(url.searchParams.get('sort'), '0')
+  assert.equal(url.searchParams.get('ps'), '20')
+  assert.equal(url.searchParams.get('pn'), '2')
+})
+
+test('runCli dynamic --dry prints the dry-run body without fetching', async (t) => {
+  const file = writeTempCredentials(t)
+  const calls = mockFetch(t, () => {
+    throw new Error('dry-run must not fetch')
+  })
+
+  const out = captureIo()
+  const code = await runCli(['dynamic', '--text', 'hello', '--dry', '--cookie-file', file], out.io)
+  assert.equal(code, 0)
+  const payload = JSON.parse(out.stdout)
+  assert.equal(payload.message, 'dry-run')
+  assert.equal(payload.data.body.content, 'hello')
+  assert.equal(calls.length, 0)
+})
+
+test('runCli like --unlike=false likes and --unlike unlikes in dry-run', async (t) => {
+  const file = writeTempCredentials(t)
+  const calls = mockFetch(t, () => {
+    throw new Error('dry-run must not fetch')
+  })
+
+  for (const [extra, expected] of [
+    [['--unlike=false'], 1],
+    [['--unlike'], 2]
+  ]) {
+    const out = captureIo()
+    const code = await runCli(['like', '--bvid', BVID, '--dry', ...extra, '--cookie-file', file], out.io)
+    assert.equal(code, 0)
+    const payload = JSON.parse(out.stdout)
+    assert.equal(payload.data.form.like, expected)
+  }
+  assert.equal(calls.length, 0)
+})
+
+test('runCli fav --del=false adds and --del removes in dry-run', async (t) => {
+  const file = writeTempCredentials(t)
+  const calls = mockFetch(t, () => {
+    throw new Error('dry-run must not fetch')
+  })
+
+  for (const [extra, key, otherKey] of [
+    [['--del=false'], 'add_media_ids', 'del_media_ids'],
+    [['--del'], 'del_media_ids', 'add_media_ids']
+  ]) {
+    const out = captureIo()
+    const code = await runCli(['fav', '--aid', AID, '--media', MEDIA_ID, '--dry', ...extra, '--cookie-file', file], out.io)
+    assert.equal(code, 0)
+    const payload = JSON.parse(out.stdout)
+    assert.equal(payload.data.form[key], MEDIA_ID)
+    assert.equal(payload.data.form[otherKey], undefined)
+  }
+  assert.equal(calls.length, 0)
+})
+
+test('runCli follow --unfollow=false follows and --unfollow unfollows in dry-run', async (t) => {
+  const file = writeTempCredentials(t)
+  const calls = mockFetch(t, () => {
+    throw new Error('dry-run must not fetch')
+  })
+
+  for (const [extra, expected] of [
+    [['--unfollow=false'], 1],
+    [['--unfollow'], 2]
+  ]) {
+    const out = captureIo()
+    const code = await runCli(['follow', '--fid', FID, '--dry', ...extra, '--cookie-file', file], out.io)
+    assert.equal(code, 0)
+    const payload = JSON.parse(out.stdout)
+    assert.equal(payload.data.form.act, expected)
+  }
+  assert.equal(calls.length, 0)
+})
+
+test('runCli auth login renders QR to stderr, writes credentials, and prints JSON to stdout', async (t) => {
+  const file = tempCredentialPath(t)
+  const calls = mockFetch(t, (url) => {
+    if (url.includes('/qrcode/generate')) {
+      return jsonResponse({
+        code: 0,
+        data: { url: 'https://example.com/qr', qrcode_key: 'key_1' }
+      })
+    }
+    if (url.includes('/qrcode/poll')) {
+      return new Response(JSON.stringify({
+        code: 0,
+        data: { code: 0, message: '登录成功' }
+      }), {
+        status: 200,
+        headers: [
+          ['set-cookie', 'SESSDATA=sess_1; Path=/'],
+          ['set-cookie', 'bili_jct=jct_1; Path=/'],
+          ['set-cookie', 'DedeUserID=10001; Path=/'],
+          ['set-cookie', 'buvid3=buvid_1; Path=/']
+        ]
+      })
+    }
+    throw new Error(`unexpected url: ${url}`)
+  })
+
+  const out = captureIo()
+  const code = await runCli(['auth', 'login', '--cookie-file', file], out.io)
+  assert.equal(code, 0)
+  const payload = JSON.parse(out.stdout)
+  assert.equal(payload.ok, true)
+  assert.equal(typeof payload.requestId, 'string')
+  assert.ok(payload.requestId.length > 0)
+  assert.equal(payload.data.mid, '10001')
+  assert.doesNotMatch(out.stdout, /[█▀▄]/)
+  assert.match(out.stderr, /[█▀▄]/)
+  assert.equal(calls.length, 2)
+
+  const cred = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.deepEqual(cred, {
+    sessdata: 'sess_1',
+    bili_jct: 'jct_1',
+    buvid3: 'buvid_1',
+    dede_user_id: '10001'
+  })
+})
+
+test('runCli auth --login=true maps an expired QR to QR_EXPIRED with requestId', async (t) => {
+  const file = tempCredentialPath(t)
+  mockFetch(t, (url) => {
+    if (url.includes('/qrcode/generate')) {
+      return jsonResponse({
+        code: 0,
+        data: { url: 'https://example.com/qr', qrcode_key: 'key_1' }
+      })
+    }
+    if (url.includes('/qrcode/poll')) {
+      return jsonResponse({ code: 0, data: { code: 86038, message: '二维码已失效' } })
+    }
+    throw new Error(`unexpected url: ${url}`)
+  })
+
+  const out = captureIo()
+  await assert.rejects(
+    () => runCli(['auth', '--login=true', '--cookie-file', file], out.io),
+    (error) =>
+      error.code === 'QR_EXPIRED' &&
+      typeof error.requestId === 'string' &&
+      error.requestId.length > 0
+  )
+  assert.equal(out.stdout, '')
+  assert.match(out.stderr, /[█▀▄]/)
+  assert.equal(fs.existsSync(file), false)
+})
+
+test('runCli rejects missing required parameters before reading credentials or fetching', async (t) => {
+  const missing = missingCredentialPath()
+  const calls = mockFetch(t, () => {
+    throw new Error('validation must not fetch')
+  })
+  const cases = [
+    ['comments'],
+    ['dynamic-comments'],
+    ['thread', '--oid', '1'],
+    ['thread', '--root', '1'],
+    ['dm'],
+    ['dm', '--messages'],
+    ['dm', '--sessions', '--messages'],
+    ['dm', '--messages', '--talker'],
+    ['comment', '--oid', '1'],
+    ['comment', '--message', 'x'],
+    ['comment', '--oid', '1', '--message='],
+    ['dynamic'],
+    ['like'],
+    ['fav', '--aid', '1'],
+    ['fav', '--media', '1'],
+    ['follow']
+  ]
+  for (const argv of cases) {
+    const out = captureIo()
+    const code = await runCli([...argv, '--cookie-file', missing], out.io)
+    assert.equal(code, 2, `expected usage error for ${argv.join(' ')}`)
+    assert.match(out.stderr, /用法错误/, `expected usage error text for ${argv.join(' ')}`)
+    assert.match(out.stderr, /用法:/)
+    assert.equal(out.stdout, '')
+  }
+  assert.equal(calls.length, 0)
+})
+
+test('runCli rejects non-numeric pagination before fetching', async (t) => {
+  const file = writeTempCredentials(t)
+  const calls = mockFetch(t, () => {
+    throw new Error('validation must not fetch')
+  })
+
+  for (const ps of ['nope', '']) {
+    const out = captureIo()
+    await assert.rejects(
+      () => runCli(['comments', BVID, `--ps=${ps}`, '--cookie-file', file], out.io),
+      (error) => error.code === 'BAD_ARGUMENTS',
+      `expected BAD_ARGUMENTS for ps=${JSON.stringify(ps)}`
+    )
+  }
+  assert.equal(calls.length, 0)
 })
 
 test('runCli dispatches when --json precedes the bvid positional', async (t) => {

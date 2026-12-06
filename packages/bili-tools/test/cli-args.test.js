@@ -54,6 +54,27 @@ test('supports --key=value for path-like values', () => {
   assert.deepEqual(parsed.positional, [])
 })
 
+test('boolean flags accept explicit true/false with =', () => {
+  const parsed = parseArgs([
+    'like', '--unlike=false', '--del=false', '--unfollow=false', '--login=true', '--dry=true'
+  ])
+  assert.equal(parsed.flags.unlike, false)
+  assert.equal(parsed.flags.del, false)
+  assert.equal(parsed.flags.unfollow, false)
+  assert.equal(parsed.flags.login, true)
+  assert.equal(parsed.flags.dry, true)
+})
+
+test('boolean flags reject any other = value with BAD_ARGUMENTS', () => {
+  for (const token of ['--unlike=1', '--del=', '--unfollow=yes', '--unlike=TRUE', '--sessions=0']) {
+    assert.throws(
+      () => parseArgs(['dm', token]),
+      (error) => error.code === 'BAD_ARGUMENTS',
+      `expected BAD_ARGUMENTS for ${token}`
+    )
+  }
+})
+
 test('keeps positional args after a flag/value pair', () => {
   const parsed = parseArgs(['comments', '--sort', 'hot', 'BV1xx411c7mD'])
   assert.equal(parsed.flags.sort, 'hot')

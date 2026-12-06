@@ -1,6 +1,6 @@
 {
   "name": "bili-fishtank",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "B 站接口 CLI 与 DSH 鱼缸角色插件",
   "private": true,
   "type": "module",
@@ -49,5 +49,8 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
   }
 }

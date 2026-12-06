@@ -30,6 +30,7 @@ import { statisticalCandidates } from '../src/meme/filter.js'
 import { memeInferencePrompt, parseMemeInference } from '../src/meme/mine.js'
 import { memeContext } from '../src/meme/inject.js'
 import { createUpdateChecker } from '../src/engine/update-check.js'
+import { createQr, pollQr, authStatus } from '../src/dsh/qr-login.js'
 
 function cliReaders(runBili) {
   return {
@@ -212,6 +213,44 @@ export function apply(ctx, options = {}) {
     register('/bili-fishtank/update-check', async (req, res) => {
       if (req.method !== 'GET') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
       sendJson(res, 200, { ok: true, data: await updateChecker.check() })
+    })
+
+    register('/bili-fishtank/auth/status', async (req, res) => {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
+      try {
+        sendJson(res, 200, { ok: true, data: await authStatus() })
+      } catch (error) {
+        sendJson(res, 502, { ok: false, message: String(error?.message ?? error) })
+      }
+    })
+
+    register('/bili-fishtank/auth/qr/start', async (req, res) => {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
+      if (!sameSite(req)) return sendJson(res, 403, { ok: false, message: 'untrusted origin' })
+      try {
+        sendJson(res, 200, { ok: true, data: await createQr() })
+      } catch (error) {
+        sendJson(res, 502, { ok: false, message: String(error?.message ?? error) })
+      }
+    })
+
+    register('/bili-fishtank/auth/qr/status', async (req, res) => {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
+      const key = new URL(req.url ?? '/', 'http://localhost').searchParams.get('key') ?? ''
+      try {
+        const result = await pollQr(key)
+        if (result.status === 'success' && result.mid) {
+          selfUid = String(result.mid)
+          warnedSelf = false
+          if (!config.selfUid) {
+            config.selfUid = selfUid
+            writeJsonAtomic(paths.config, config)
+          }
+        }
+        sendJson(res, 200, { ok: true, data: result })
+      } catch (error) {
+        sendJson(res, 502, { ok: false, message: String(error?.message ?? error) })
+      }
     })
 
     register('/bili-fishtank/config', async (req, res) => {

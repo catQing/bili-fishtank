@@ -20,6 +20,7 @@
 - `memory/lance.js`：JSON 向量库（当前后端；接口保持可替换）
 - `meme/`：统计预筛、梗推断/审核/注入、梗库存储
 - `dsh/session.js`：`sessionController.prompt({ sessionId, mode: 'queue', content })`，会话缺失时自动创建一次
+- `dsh/qr-login.js`：设置页 B 站扫码登录，成功后写入 `~/.bili-ai/credentials.json`
 - `cli/admin.js` + `bin/character.mjs`：`status` / `pause` / `resume`
 - `lib/index.js`：DSH Host Bundle 入口
 

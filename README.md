@@ -60,7 +60,7 @@ dsh plugin --profile desktop add "link:D:\Qing_Code\bili-fishtank"
 
 > 仓库是 private，DSH 克隆安装时需要本机已配置可访问该仓库的 GitHub 凭据。
 
-安装后，DSH 的“设置 → 第三方插件”会出现 **小鲸鱼月汐** 设置页：概览里可看运行状态、心情、用户/记忆/热梗数量并暂停/恢复；配置页里可改主人 UID、监控视频、主动动态/记忆/日记/热梗开关和 SiliconFlow Key。首次启动会自动生成 `~/.dsh/whale-bili/config.json`。
+安装后，DSH 的“设置 → 第三方插件”会出现 **小鲸鱼月汐** 设置页：概览里可看运行状态、心情、用户/记忆/热梗数量并暂停/恢复；账号页可直接扫码登录 B 站；配置页可改主人 UID、监控视频、主动动态/记忆/日记/热梗开关和 SiliconFlow Key。首次启动会自动生成 `~/.dsh/whale-bili/config.json`。
 
 私有仓库安装不支持 DSH 自带的 npm 更新检查（DSH 只查 `registry.npmjs.org`）。设置页“概览 → 检查更新”会用本机 git 凭据读取私有仓库最新版本，发现新版本后提示重新安装。
 
@@ -72,7 +72,7 @@ dsh plugin --profile desktop add "link:D:\Qing_Code\bili-fishtank"
 npm test
 ```
 
-当前共 **366** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie；其中一个测试会把 `dist/bili.mjs` 复制到临时目录并运行 `help`，验证 bundle 不依赖 workspace 或 `node_modules`。
+当前共 **370** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie；其中一个测试会把 `dist/bili.mjs` 复制到临时目录并运行 `help`，验证 bundle 不依赖 workspace 或 `node_modules`。
 
 ## 使用
 

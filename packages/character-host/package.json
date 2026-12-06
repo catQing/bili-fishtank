@@ -1,6 +1,6 @@
 {
   "name": "@fishtank/character-host",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -9,5 +9,7 @@
   "bin": {
     "character-host": "bin/character.mjs"
   },
-  "dependencies": {}
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
 }

@@ -344,6 +344,7 @@ export function apply(ctx, options = {}) {
         memories,
         memes,
         memoryRecall,
+        maxPrompts: config.maxReplyPrompts,
         persist,
         logger
       })

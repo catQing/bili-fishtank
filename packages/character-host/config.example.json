@@ -8,6 +8,7 @@
   "ingestMs": 120000,
   "tickMs": 600000,
   "sessionTimeoutMs": 120000,
+  "maxReplyPrompts": 2,
   "dailyMax": 1,
   "proactive": true,
   "browseEnabled": true,

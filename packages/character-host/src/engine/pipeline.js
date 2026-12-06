@@ -58,6 +58,7 @@ export async function processInbox({
   memes = [],
   memoryRecall = null,
   random = Math.random,
+  maxPrompts = 3,
   persist,
   logger = () => {}
 }) {
@@ -74,6 +75,7 @@ export async function processInbox({
   const pending = (await inbox.pending()).filter((event) => !handled.has(event.eventId)).slice(0, maxEvents)
   let processed = 0
   let replies = 0
+  let prompted = 0
 
   for (const event of pending) {
     const uid = String(event.actor?.uid ?? '')
@@ -108,6 +110,12 @@ export async function processInbox({
       persist?.(state)
       continue
     }
+    if (prompted >= maxPrompts && classification.intent !== 'owner') {
+      remember(event.eventId)
+      processed += 1
+      persist?.(state)
+      continue
+    }
 
     const recalled = memoryRecall
       ? await memoryRecall(uid, event.payload?.text ?? '')
@@ -126,6 +134,7 @@ export async function processInbox({
     })
 
     try {
+      prompted += 1
       const response = await session.prompt(prompt)
       const text = await extractText(response)
       const decision = parseReplyDecision(jsonSlice(text))

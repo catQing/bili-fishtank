@@ -92,6 +92,27 @@ test('pipeline can use an async vector recall instead of keyword recall', async 
   assert.match(prompt, /向量召回的白色饭碗/)
 })
 
+test('reply prompt budget prevents a backlog from causing a model-call burst', async () => {
+  let prompts = 0
+  const events = [
+    event({ eventId: 'b1', payload: { text: '晚安' } }),
+    event({ eventId: 'b2', payload: { text: '晚安呀' } }),
+    event({ eventId: 'b3', payload: { text: '晚安哦' } })
+  ]
+  const result = await processInbox({
+    inbox: memoryInbox(events),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => { prompts += 1; return '{"action":"skip","reason":"x"}' } },
+    dispatcher: null,
+    config,
+    random: () => 0,
+    maxPrompts: 1
+  })
+  assert.equal(prompts, 1)
+  assert.equal(result.life.handledEvents.length, 3)
+})
+
 test('low energy and low social mood make her quieter', async () => {
   let prompts = 0
   const life = initialLifeState()

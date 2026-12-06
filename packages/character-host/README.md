@@ -46,6 +46,10 @@ B 站凭据由 `bili` CLI 读取（默认 `~/.bili-ai/credentials.json`，可用
 node packages/character-host/bin/character.mjs status
 node packages/character-host/bin/character.mjs pause
 node packages/character-host/bin/character.mjs resume
+node packages/character-host/bin/character.mjs memories
+node packages/character-host/bin/character.mjs memes
+node packages/character-host/bin/character.mjs approve <term>
+node packages/character-host/bin/character.mjs reject <term>
 ```
 
 ## 尚未实现

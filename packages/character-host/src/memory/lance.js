@@ -1,3 +1,5 @@
+// JSON-backed vector store with the same surface as the LanceDB adapter.
+// It keeps the MVP dependency-free; swap the implementation when LanceDB is enabled.
 import path from 'node:path'
 import { readJson, writeJsonAtomic } from '../store/json-store.js'
 

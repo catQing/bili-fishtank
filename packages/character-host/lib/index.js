@@ -12,7 +12,7 @@ import { createInbox } from '../src/store/inbox.js'
 import { createOutbox } from '../src/store/outbox.js'
 import { readJson, writeJsonAtomic } from '../src/store/json-store.js'
 import { readUsers, writeUser } from '../src/store/users.js'
-import { readConfig } from '../src/config.js'
+import { readConfig, DEFAULT_CONFIG } from '../src/config.js'
 import { paths } from '../src/paths.js'
 import { createMemoryStore } from '../src/memory/store.js'
 import { extractPrompt, parseMemoryCandidates } from '../src/memory/extract.js'
@@ -27,6 +27,7 @@ import { createMemeStore } from '../src/meme/store.js'
 import { statisticalCandidates } from '../src/meme/filter.js'
 import { memeInferencePrompt, parseMemeInference } from '../src/meme/mine.js'
 import { memeContext } from '../src/meme/inject.js'
+
 function cliReaders(runBili) {
   return {
     readComments: ({ bvid, sort = 'time', ps = 50, pn = 1 }) => runBili([
@@ -63,7 +64,8 @@ export function apply(ctx, options = {}) {
     return
   }
 
-  const config = options.config ?? readConfig()
+  const config = { ...DEFAULT_CONFIG, ...(options.config ?? readConfig()) }
+  const sessionTimeoutMs = Number.isInteger(config.sessionTimeoutMs) ? config.sessionTimeoutMs : 120000
   const defaults = {
     ...initialLifeState(),
     sessionId: '',
@@ -96,7 +98,7 @@ export function apply(ctx, options = {}) {
       writeJsonAtomic(paths.life, life)
     }
   })
-  const promptSession = (text) => session.prompt(text, AbortSignal.timeout(config.sessionTimeoutMs))
+  const promptSession = (text) => session.prompt(text, AbortSignal.timeout(sessionTimeoutMs))
 
   const inbox = createInbox(path.dirname(paths.inbox))
   const outbox = createOutbox(path.dirname(paths.outbox))

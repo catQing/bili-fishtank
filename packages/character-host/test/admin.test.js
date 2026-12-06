@@ -12,6 +12,37 @@ test('status returns current state summary', async () => {
   assert.equal(result.data.users, 2)
 })
 
+test('status and listing commands expose memory and meme counts', async () => {
+  const services = {
+    readState: async () => ({ paused: false }),
+    readUsers: async () => ({}),
+    readMemories: async () => [{ status: 'active' }, { status: 'archived' }],
+    readMemes: async () => [{ term: 'yyds', status: 'approved' }]
+  }
+  const status = await adminCommand(['status'], services)
+  assert.equal(status.data.memories, 1)
+  assert.equal(status.data.memes, 1)
+  const memories = await adminCommand(['memories'], services)
+  assert.equal(memories.data.memories.length, 2)
+  const memes = await adminCommand(['memes'], services)
+  assert.equal(memes.data.memes[0].term, 'yyds')
+})
+
+test('approve and reject review memes by term', async () => {
+  const reviewed = []
+  const services = {
+    reviewMeme: async (term, status) => {
+      reviewed.push([term, status])
+      return { term, status }
+    }
+  }
+  assert.equal((await adminCommand(['approve', 'yyds'], services)).ok, true)
+  assert.equal((await adminCommand(['reject', 'yyds'], services)).ok, true)
+  assert.deepEqual(reviewed, [['yyds', 'approved'], ['yyds', 'rejected']])
+  assert.equal((await adminCommand(['approve'], services)).code, 'MISSING_TERM')
+  assert.equal((await adminCommand(['approve', 'nope'], { reviewMeme: async () => null })).code, 'MEME_NOT_FOUND')
+})
+
 test('pause and resume toggle the persisted flag', async () => {
   const writes = []
   const services = {

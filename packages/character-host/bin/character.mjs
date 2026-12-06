@@ -2,12 +2,19 @@
 import { adminCommand } from '../src/cli/admin.js'
 import { readJson, writeJsonAtomic } from '../src/store/json-store.js'
 import { readUsers } from '../src/store/users.js'
+import { createMemoryStore } from '../src/memory/store.js'
+import { createMemeStore } from '../src/meme/store.js'
 import { paths } from '../src/paths.js'
 
 async function main() {
+  const memoryStore = createMemoryStore(paths.memories)
+  const memeStore = createMemeStore(paths.memes)
   const services = {
     readState: async () => readJson(paths.life, {}),
     readUsers: async () => readUsers(paths.users),
+    readMemories: () => memoryStore.list(),
+    readMemes: () => memeStore.list(),
+    reviewMeme: (term, status) => memeStore.review(term, status, 'admin'),
     writePaused: async (paused) => {
       const life = readJson(paths.life, {})
       life.paused = paused

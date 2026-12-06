@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseReplyDecision } from '../src/engine/reply-contract.js'
-import { composeReplyPrompt } from '../src/engine/prompt.js'
+import { composeReplyPrompt, parsePlainReply } from '../src/engine/prompt.js'
 
 const HEADINGS = ['[身份]', '[说话方式]', '[当前状态]', '[当前关系]', '[相关记忆]', '[热梗上下文]', '[最近对话]', '[这条消息]', '[平台边界]', '[任务]']
 
@@ -90,6 +90,30 @@ test('prompt includes every block heading in order', () => {
   assert.ok(prompt.includes('只输出 JSON：{"action":"reply|skip","text":"...","reason":"..."}'))
   assert.match(prompt, /先判断这句话/)
   assert.match(prompt, /不要客服\/心理咨询腔/)
+})
+
+test('owner prompt omits recent history and asks for plain text', () => {
+  const prompt = composeReplyPrompt({
+    identity: '你是小鲸鱼月汐',
+    state: '心情正常',
+    relationship: '主人',
+    recent: ['主人：晚安', '你：晚安'],
+    message: '在吗',
+    omitRecent: true,
+    plain: true
+  })
+  assert.doesNotMatch(prompt, /\[最近对话\]/)
+  assert.doesNotMatch(prompt, /"action"/)
+  assert.match(prompt, /\[怎么回\]/)
+  assert.match(prompt, /不要输出 JSON/)
+  assert.doesNotMatch(prompt, /\[任务\]/)
+})
+
+test('plain replies unwrap a fenced block or a legacy JSON decision', () => {
+  assert.equal(parsePlainReply('嗯。'), '嗯。')
+  assert.equal(parsePlainReply('```json\n{"action":"reply","text":"在呢","reason":"x"}\n```'), '在呢')
+  assert.equal(parsePlainReply('{"action":"skip","text":"","reason":"x"}'), '')
+  assert.equal(parsePlainReply('```text\n啊？\n```'), '啊？')
 })
 
 test('prompt uses （无） for empty lists and joins blocks with blank lines', () => {

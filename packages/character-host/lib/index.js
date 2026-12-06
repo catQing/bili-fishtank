@@ -149,6 +149,12 @@ export function apply(ctx, options = {}) {
     return ownerUid
   }
 
+  function refreshPause() {
+    const stored = readJson(paths.life, {})
+    if (typeof stored.paused === 'boolean') life.paused = stored.paused
+    return life.paused
+  }
+
   async function maybeBrowse(now) {
     if (config.browseEnabled === false || !runBili) return
     if (now - (life.lastBrowseAt ?? 0) < config.browseMs) return
@@ -305,7 +311,7 @@ export function apply(ctx, options = {}) {
   const ingestScheduler = createScheduler({
     tickMs: config.ingestMs,
     onTick: async (now) => {
-      if (!readers) return
+      if (!readers || refreshPause()) return
       await maybeBrowse(now)
       const uid = await resolveOwnerUid()
       if (!uid) {
@@ -350,7 +356,7 @@ export function apply(ctx, options = {}) {
   const proactiveScheduler = createScheduler({
     tickMs: config.tickMs,
     onTick: async (now) => {
-      if (life.paused || config.proactive === false) return
+      if (refreshPause() || config.proactive === false) return
       const day = todayInShanghai(now)
       if (life.postsDay !== day) {
         life.postsDay = day

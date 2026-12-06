@@ -14,6 +14,13 @@ import { readJson, writeJsonAtomic } from '../src/store/json-store.js'
 import { readUsers, writeUser } from '../src/store/users.js'
 import { readConfig } from '../src/config.js'
 import { paths } from '../src/paths.js'
+import { createMemoryStore } from '../src/memory/store.js'
+import { extractPrompt, parseMemoryCandidates } from '../src/memory/extract.js'
+import { makeMemory } from '../src/memory/notes.js'
+import { createMemeStore } from '../src/meme/store.js'
+import { statisticalCandidates } from '../src/meme/filter.js'
+import { memeInferencePrompt, parseMemeInference } from '../src/meme/mine.js'
+import { memeContext } from '../src/meme/inject.js'
 function cliReaders(runBili) {
   return {
     readComments: ({ bvid, sort = 'time', ps = 50, pn = 1 }) => runBili([
@@ -58,6 +65,8 @@ export function apply(ctx, options = {}) {
     postsDay: todayInShanghai(Date.now()),
     lastPostAt: 0,
     lastProactivePromptAt: 0,
+    lastMemoryExtractAt: 0,
+    lastMemeLearnAt: 0,
     handledEvents: [],
     paused: false
   }
@@ -72,6 +81,8 @@ export function apply(ctx, options = {}) {
 
   const inbox = createInbox(path.dirname(paths.inbox))
   const outbox = createOutbox(path.dirname(paths.outbox))
+  const memoryStore = createMemoryStore(paths.memories)
+  const memeStore = createMemeStore(paths.memes)
   const persist = (state) => {
     writeJsonAtomic(paths.life, state.life)
     for (const profile of Object.values(state.users ?? {})) writeUser(paths.users, profile)
@@ -91,9 +102,67 @@ export function apply(ctx, options = {}) {
     return ownerUid
   }
 
+  async function maybeExtractMemory(now) {
+    if (config.memoryEnabled === false) return
+    if (now - (life.lastMemoryExtractAt ?? 0) < config.memoryExtractMs) return
+    const events = (await inbox.pending()).slice(-30)
+    const sourceEvents = events
+      .map((event) => ({ id: event.eventId, text: event.payload?.text ?? '', uid: String(event.actor?.uid ?? '') }))
+      .filter((event) => event.text.trim() !== '')
+    if (sourceEvents.length === 0) return
+
+    const response = await session.prompt(extractPrompt(sourceEvents))
+    const parsed = parseMemoryCandidates(await extractText(response), sourceEvents)
+    if (parsed.ok) {
+      for (const candidate of parsed.candidates) {
+        const uid = sourceEvents.find((event) => candidate.sourceEventIds.includes(event.id))?.uid ?? ''
+        const memory = makeMemory(candidate, { uid, now })
+        const added = await memoryStore.add(memory)
+        if (added.added) logger(`[character-host] 记住了一件事：${memory.text.slice(0, 40)}`)
+      }
+    }
+    life.lastMemoryExtractAt = now
+    writeJsonAtomic(paths.life, life)
+  }
+
+  async function maybeLearnMemes(now) {
+    if (config.memeEnabled === false) return
+    if (now - (life.lastMemeLearnAt ?? 0) < config.memeLearnMs) return
+    const events = (await inbox.pending()).filter((event) => event.type === 'comment.received').slice(-100)
+    const comments = events
+      .map((event) => ({ uid: String(event.actor?.uid ?? ''), text: event.payload?.text ?? '' }))
+      .filter((comment) => comment.text.trim() !== '')
+    if (comments.length === 0) return
+
+    const existing = new Set((await memeStore.list()).map((meme) => meme.term))
+    const candidates = statisticalCandidates(comments, { minFrequency: 3, minUsers: 2 })
+      .filter((candidate) => !existing.has(candidate.term))
+      .slice(0, 2)
+
+    for (const candidate of candidates) {
+      const contexts = comments.filter((comment) => comment.text.includes(candidate.term)).map((comment) => comment.text)
+      const response = await session.prompt(memeInferencePrompt(candidate.term, contexts))
+      const parsed = parseMemeInference(await extractText(response))
+      if (parsed.ok && parsed.value.is_meme === true) {
+        await memeStore.upsert({
+          term: candidate.term,
+          meaning: parsed.value.meaning,
+          usage: parsed.value.usage,
+          riskLevel: parsed.value.riskLevel,
+          confidence: parsed.value.confidence,
+          sourceEventIds: events
+            .filter((event) => String(event.payload?.text ?? '').includes(candidate.term))
+            .map((event) => event.eventId)
+        }, now)
+      }
+    }
+    life.lastMemeLearnAt = now
+    writeJsonAtomic(paths.life, life)
+  }
+
   const ingestScheduler = createScheduler({
     tickMs: config.ingestMs,
-    onTick: async () => {
+    onTick: async (now) => {
       if (!readers) return
       const uid = await resolveOwnerUid()
       if (!uid) {
@@ -111,6 +180,8 @@ export function apply(ctx, options = {}) {
         logger
       })
       if (polled.errors.length > 0) logger(`[character-host] 轮询错误 ${polled.errors.length} 个`)
+
+      const [memories, memes] = await Promise.all([memoryStore.list(), memeStore.list()])
       const result = await processInbox({
         inbox,
         life,
@@ -118,11 +189,15 @@ export function apply(ctx, options = {}) {
         session,
         dispatcher,
         config,
+        memories,
+        memes,
         persist,
         logger
       })
       life = result.life
       users = result.users
+      await maybeExtractMemory(now)
+      await maybeLearnMemes(now)
     }
   })
 
@@ -140,10 +215,17 @@ export function apply(ctx, options = {}) {
       const plan = planWake({ now, mood: life.mood })
       if (plan.action !== 'wake') return
 
+      const [memories, memes] = await Promise.all([memoryStore.list(), memeStore.list()])
+      const memeLines = memeContext(memes)
       const response = await session.prompt(buildProactivePrompt({
         kind: 'daily',
         moment: '夜里醒了一下',
-        state: JSON.stringify(life.mood)
+        state: JSON.stringify(life.mood),
+        memories: memories
+          .filter((memory) => memory.status === 'active')
+          .slice(-5)
+          .map((memory) => memory.text),
+        memes: memeLines ? [memeLines] : []
       }))
       const decision = parseProactiveDecision(await extractText(response))
       life.lastProactivePromptAt = now

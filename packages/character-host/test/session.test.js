@@ -40,6 +40,24 @@ test('DSH adapter prompts the single character session', async () => {
   assert.equal(seenSignal, signal)
 })
 
+test('DSH adapter creates a missing session once and retries', async () => {
+  let attempts = 0
+  let creates = 0
+  const controller = {
+    async prompt() {
+      attempts += 1
+      if (attempts === 1) throw Object.assign(new Error('missing'), { code: 'session/not-found' })
+      return { ok: true }
+    },
+    async create() { creates += 1 }
+  }
+  const session = createDshSession({ controller, sessionId: 'her' })
+  await session.prompt('hello')
+  await session.prompt('again')
+  assert.equal(creates, 1)
+  assert.equal(attempts, 3)
+})
+
 test('dispatcher stops after a failed dry-run', async () => {
   const calls = []
   const outbox = createOutbox()

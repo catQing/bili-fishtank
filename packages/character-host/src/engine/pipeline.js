@@ -4,6 +4,7 @@ import { classifyByRules } from './classifier.js'
 import { applyAffinity } from './affinity.js'
 import { composeReplyPrompt } from './prompt.js'
 import { parseReplyDecision } from './reply-contract.js'
+import { recallMemories } from '../memory/notes.js'
 
 function jsonSlice(text) {
   const start = text.indexOf('{')
@@ -14,8 +15,14 @@ function jsonSlice(text) {
 export async function extractText(value) {
   if (value === undefined || value === null) return ''
   if (typeof value === 'string') return value
+  if (Array.isArray(value)) {
+    const parts = []
+    for (const item of value) parts.push(await extractText(item))
+    return parts.filter(Boolean).join('\n')
+  }
   if (value.result) return extractText(await value.result)
   if (typeof value.text === 'string') return value.text
+  if (typeof value.output === 'string') return value.output
   if (typeof value.content === 'string') return value.content
   if (Array.isArray(value.content)) {
     return value.content
@@ -23,6 +30,7 @@ export async function extractText(value) {
       .map((part) => part.text)
       .join('\n')
   }
+  if (value.message) return extractText(value.message)
   if (value.data) return extractText(value.data)
   return ''
 }
@@ -45,6 +53,8 @@ export async function processInbox({
   config,
   now = Date.now(),
   maxEvents = 20,
+  memories = [],
+  memes = [],
   persist,
   logger = () => {}
 }) {
@@ -81,12 +91,16 @@ export async function processInbox({
       continue
     }
 
+    const recalled = recallMemories(memories, { uid, text: event.payload?.text ?? '', limit: 5 })
     const prompt = composeReplyPrompt({
       identity: config.identity,
       state: stateLine(state.life),
       relationship: relationshipFor(profile),
-      memories: [],
-      memes: [],
+      memories: recalled.map((memory) => `（${memory.type ?? 'episodic'}）${memory.text}`),
+      memes: (memes ?? [])
+        .filter((meme) => meme.status === 'approved' && meme.riskLevel !== 'high')
+        .slice(0, 3)
+        .map((meme) => `「${meme.term}」：${meme.meaning}`),
       recent: [],
       message: event.payload?.text ?? ''
     })

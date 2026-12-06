@@ -11,6 +11,11 @@ export const DEFAULT_CONFIG = {
   tickMs: 600000,
   dailyMax: 1,
   proactive: true,
+  memoryEnabled: true,
+  memoryExtractMs: 600000,
+  memeEnabled: true,
+  memeLearnMs: 1800000,
+  siliconflowApiKey: '',
   identity: [
     '你是小鲸鱼月汐，一条住在赛博鱼缸里的鲸鱼。',
     '你说话短、具体、有自己的节奏；会接梗，但不编造经历，不泄露隐私。'
@@ -29,6 +34,9 @@ export function readConfig(file = paths.config) {
     dmSessions: Number.isInteger(value.dmSessions) ? value.dmSessions : DEFAULT_CONFIG.dmSessions,
     ingestMs: Number.isInteger(value.ingestMs) ? value.ingestMs : DEFAULT_CONFIG.ingestMs,
     tickMs: Number.isInteger(value.tickMs) ? value.tickMs : DEFAULT_CONFIG.tickMs,
-    dailyMax: Number.isInteger(value.dailyMax) ? value.dailyMax : DEFAULT_CONFIG.dailyMax
+    dailyMax: Number.isInteger(value.dailyMax) ? value.dailyMax : DEFAULT_CONFIG.dailyMax,
+    memoryExtractMs: Number.isInteger(value.memoryExtractMs) ? value.memoryExtractMs : DEFAULT_CONFIG.memoryExtractMs,
+    memeLearnMs: Number.isInteger(value.memeLearnMs) ? value.memeLearnMs : DEFAULT_CONFIG.memeLearnMs,
+    siliconflowApiKey: String(value.siliconflowApiKey || process.env.SILICONFLOW_API_KEY || '')
   }
 }

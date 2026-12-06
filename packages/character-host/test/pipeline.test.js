@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { initialLifeState } from '../src/store/state.js'
-import { processInbox } from '../src/engine/pipeline.js'
+import { processInbox, extractText } from '../src/engine/pipeline.js'
 
 function event(overrides = {}) {
   return {
@@ -20,6 +20,14 @@ function memoryInbox(events) {
 }
 
 const config = { ownerUid: '9', identity: '你是小鲸鱼月汐' }
+
+test('extractText understands strings, handles, content arrays, and message wrappers', async () => {
+  assert.equal(await extractText('hello'), 'hello')
+  assert.equal(await extractText({ text: 'a' }), 'a')
+  assert.equal(await extractText({ result: Promise.resolve({ content: [{ type: 'text', text: 'b' }] }) }), 'b')
+  assert.equal(await extractText({ message: { content: [{ type: 'text', text: 'c' }] } }), 'c')
+  assert.equal(await extractText([{ text: 'd' }, 'e']), 'd\ne')
+})
 
 test('pipeline replies to a friendly comment and records the decision', async () => {
   const sent = []
@@ -42,6 +50,29 @@ test('pipeline replies to a friendly comment and records the decision', async ()
   assert.equal(sent[0].message, '谢谢，你也可爱')
   assert.equal(sent[0].oid, '117710809734696')
   assert.ok(persisted.length >= 1)
+})
+
+test('pipeline injects recalled memories and approved memes into the prompt', async () => {
+  let prompt = ''
+  await processInbox({
+    inbox: memoryInbox([event({ eventId: 'e5', payload: { text: '最近加班好累' } })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async (value) => { prompt = value; return '{"action":"skip","reason":"累"}' } },
+    dispatcher: null,
+    config,
+    memories: [{
+      id: 'm1',
+      uid: '10001',
+      type: 'episodic',
+      text: '他最近经常加班',
+      status: 'active',
+      createdAt: '2026-12-06T00:00:00+08:00'
+    }],
+    memes: [{ term: 'yyds', meaning: '永远的神', riskLevel: 'low', status: 'approved' }]
+  })
+  assert.match(prompt, /他最近经常加班/)
+  assert.match(prompt, /yyds/)
 })
 
 test('pipeline never prompts for harassment and still marks it handled', async () => {

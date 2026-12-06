@@ -50,10 +50,27 @@ test('readVideoComments throws COMMENTS_FAILED on a bad reply response', async (
   const fetchImpl = async () => {
     calls += 1
     if (calls === 1) return new Response(JSON.stringify({ code: 0, data: { aid: 1 } }), { status: 200 })
+    return new Response(JSON.stringify({ code: -400, message: 'bad request' }), { status: 200 })
+  }
+  await assert.rejects(
+    () => readVideoComments({ bvid: 'BV1Mr1ezGEva', cookie: 'SESSDATA=x', fetchImpl }),
+    (error) =>
+      error.code === 'COMMENTS_FAILED' &&
+      error.details?.code === -400 &&
+      error.details?.message === 'bad request' &&
+      typeof error.requestId === 'string'
+  )
+})
+
+test('readVideoComments preserves RISK_CONTROL on a risk-controlled reply response', async () => {
+  let calls = 0
+  const fetchImpl = async () => {
+    calls += 1
+    if (calls === 1) return new Response(JSON.stringify({ code: 0, data: { aid: 1 } }), { status: 200 })
     return new Response(JSON.stringify({ code: -412, message: 'risk' }), { status: 200 })
   }
   await assert.rejects(
     () => readVideoComments({ bvid: 'BV1Mr1ezGEva', cookie: 'SESSDATA=x', fetchImpl }),
-    (error) => error.code === 'COMMENTS_FAILED'
+    (error) => error.code === 'RISK_CONTROL' && error.retryable === true
   )
 })

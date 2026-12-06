@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { parseReplyDecision } from '../src/engine/reply-contract.js'
 import { composeReplyPrompt } from '../src/engine/prompt.js'
 
-const HEADINGS = ['[身份]', '[当前状态]', '[当前关系]', '[相关记忆]', '[热梗上下文]', '[最近对话]', '[这条消息]', '[平台边界]', '[任务]']
+const HEADINGS = ['[身份]', '[说话方式]', '[当前状态]', '[当前关系]', '[相关记忆]', '[热梗上下文]', '[最近对话]', '[这条消息]', '[平台边界]', '[任务]']
 
 test('accepts a valid reply decision', () => {
   const raw = '{"action":"reply","text":"晚安","reason":"打招呼","tone":{"warmth":0.6}}'
@@ -87,7 +87,9 @@ test('prompt includes every block heading in order', () => {
   assert.match(prompt, /\[热梗上下文\]\n- 「XXXX」含义/)
   assert.match(prompt, /\[最近对话\]\n他：晚安\n你：晚安/)
   assert.match(prompt, /\[平台边界\]\n只回公开内容/)
-  assert.ok(prompt.includes('只输出 JSON：{"action":"reply|skip","text":"...","reason":"...","tone":{'))
+  assert.ok(prompt.includes('只输出 JSON：{"action":"reply|skip","text":"...","reason":"..."}'))
+  assert.match(prompt, /先产生即时反应/)
+  assert.match(prompt, /不要客服\/心理咨询腔/)
 })
 
 test('prompt uses （无） for empty lists and joins blocks with blank lines', () => {

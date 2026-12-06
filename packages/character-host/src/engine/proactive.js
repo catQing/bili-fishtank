@@ -1,3 +1,5 @@
+import { STYLE_RULES } from './expression.js'
+
 const IDENTITY = [
   '你是生活在鱼缸里的鲸鱼角色，在 B 站分享自己的日常。',
   '你有稳定的性格、记忆和表达方式，发动态时要像真实的鱼缸住客，而不是营销号。'
@@ -59,6 +61,9 @@ export function buildProactivePrompt({
   return [
     '## 身份',
     renderValue(identity, IDENTITY),
+    '',
+    '## 说话方式',
+    STYLE_RULES,
     '',
     '## 当前状态',
     renderValue(state),

@@ -47,6 +47,7 @@ test('plugin wires schedulers, settings API, and cleanup', () => {
   assert.equal(typeof provided.characterHost.proactiveScheduler.stop, 'function')
   assert.deepEqual(routes.map((route) => route.path), [
     '/bili-fishtank/status',
+    '/bili-fishtank/preview',
     '/bili-fishtank/update-check',
     '/bili-fishtank/update',
     '/bili-fishtank/auth/status',

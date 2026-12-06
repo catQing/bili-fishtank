@@ -15,6 +15,7 @@
 - `engine/ingest.js`：通过 `bili` CLI 轮询指定视频评论和私信会话
 - 生活流：按 `browseMs` 自己刷热门、按自己总结的兴趣挑视频，读评论并在每日预算内决定是否互动，记录 `lastWatched` 作为观后感素材
 - 分享：看到喜欢的视频可主动私信主人（带 BV 链接），或在视频下发主评论并 @ 主人；渠道/额度可配
+- 表达层：先反应后表达、心情用自然语言、最近对话注入、记忆带原话；避免客服腔、总结腔和固定小作文
 - `engine/pipeline.js`：Inbox → Reducer → 分类/好感 → 提示词 → reply/skip → 发送
 - `memory/`：逐字引用校验、记忆存储/去重、关键词召回、提取、日记、三阶段遗忘
 - `memory/embedding.js`：SiliconFlow BGE-M3 embedding + BGE-Reranker-v2-M3

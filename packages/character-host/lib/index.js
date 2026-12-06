@@ -36,6 +36,8 @@ import { createUpdateChecker } from '../src/engine/update-check.js'
 import { installUpdate } from '../src/engine/self-update.js'
 import { pickVideo, parseInterests } from '../src/engine/interest.js'
 import { buildSharePrompt, parseShareDecision, withVideoLink, withOwnerMention } from '../src/engine/share.js'
+import { describeMood, formatRelationship, formatDialogue, STYLE_RULES } from '../src/engine/expression.js'
+import { composeReplyPrompt } from '../src/engine/prompt.js'
 import { createQr, pollQr, authStatus, readCredentials } from '../src/dsh/qr-login.js'
 import { createDmPush } from '../src/dsh/dm-push.js'
 
@@ -187,7 +189,7 @@ export function apply(ctx, options = {}) {
     cwd: config.sessionCwd,
     waitForAssistant,
     sessionId: String(
-      life.sessionId && !['her', 'bili-whale'].includes(life.sessionId)
+      life.sessionId && !['her', 'bili-whale', 'xiaojingyu-yuexi', 'xiaojingyu-yuexi-v2'].includes(life.sessionId)
         ? life.sessionId
         : config.sessionId
     ),
@@ -196,7 +198,34 @@ export function apply(ctx, options = {}) {
       writeJsonAtomic(paths.life, life)
     }
   })
+  const removeAgentCreated = typeof ctx.on === 'function'
+    ? ctx.on('agent/created', ({ agent }) => {
+        if (String(agent?.id ?? '') !== String(session.sessionId)) return
+        try {
+          agent.ctx?.systemPrompt?.section({
+            name: 'character-expression',
+            order: 900,
+            text: [
+              '[角色系统设定]',
+              config.identity,
+              '',
+              '[表达方式]',
+              STYLE_RULES,
+              '',
+              '你不是一个等待指令的助手。你是在过自己日子的角色；回复要像人在聊天，不像在完成任务。'
+            ].join('\n')
+          })
+        } catch {}
+      })
+    : null
   const promptSession = (text) => session.prompt(text, AbortSignal.timeout(sessionTimeoutMs))
+  const previewSession = createDshSession({
+    controller: ctx.sessionController,
+    workspaceController,
+    cwd: config.sessionCwd,
+    waitForAssistant,
+    sessionId: `${config.sessionId}-preview`
+  })
 
   const inbox = createInbox(path.dirname(paths.inbox))
   const outbox = createOutbox(path.dirname(paths.outbox))
@@ -309,6 +338,40 @@ export function apply(ctx, options = {}) {
           dmPush: pushStatus
         }
       })
+    })
+
+    register('/bili-fishtank/preview', async (req, res) => {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
+      if (!sameSite(req)) return sendJson(res, 403, { ok: false, message: 'untrusted origin' })
+      let body
+      try {
+        body = JSON.parse(await readBody(req) || '{}')
+      } catch {
+        return sendJson(res, 400, { ok: false, message: 'body is not valid JSON' })
+      }
+      const message = String(body.message ?? '').trim()
+      if (message === '') return sendJson(res, 400, { ok: false, message: 'message is required' })
+      const profile = {
+        tier: 'close',
+        affinity: 72,
+        interactions: 5,
+        dialogue: Array.isArray(body.recent) ? body.recent : []
+      }
+      const prompt = composeReplyPrompt({
+        identity: config.identity,
+        state: `${describeMood(life.mood, life.moodCause)}；地点：${life.location ?? '鱼缸角落'}`,
+        relationship: formatRelationship(profile),
+        memories: [],
+        memes: [],
+        recent: formatDialogue(profile.dialogue).split('\n').filter(Boolean),
+        message
+      })
+      try {
+        const raw = await previewSession.prompt(prompt)
+        sendJson(res, 200, { ok: true, data: { raw, prompt } })
+      } catch (error) {
+        sendJson(res, 502, { ok: false, message: String(error?.message ?? error) })
+      }
     })
 
     register('/bili-fishtank/update-check', async (req, res) => {
@@ -559,7 +622,7 @@ export function apply(ctx, options = {}) {
     const response = await promptSession(buildSharePrompt({
       identity: config.identity,
       video,
-      mood: life.mood,
+      mood: describeMood(life.mood, life.moodCause),
       relationship
     }))
     const decision = parseShareDecision(await extractText(response))
@@ -898,7 +961,7 @@ export function apply(ctx, options = {}) {
         moment: watched
           ? `刚看了《${watched.title}》${watched.desc ? `：${watched.desc}` : ''}`
           : '夜里醒了一下',
-        state: JSON.stringify(life.mood),
+        state: describeMood(life.mood, life.moodCause),
         memories: memories
           .filter((memory) => memory.status === 'active')
           .slice(-5)
@@ -933,6 +996,7 @@ export function apply(ctx, options = {}) {
     proactiveScheduler.stop()
     void stopDmPush()
     if (typeof removeSessionEvents === 'function') removeSessionEvents()
+    if (typeof removeAgentCreated === 'function') removeAgentCreated()
     for (const dispose of apiDisposers) dispose()
   })
   ctx.provide?.('characterHost', { session, ingestScheduler, proactiveScheduler, config })

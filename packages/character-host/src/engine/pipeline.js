@@ -7,6 +7,7 @@ import { parseReplyDecision } from './reply-contract.js'
 import { recallMemories } from '../memory/notes.js'
 import { driftMood, applyMoodImpact } from './mood.js'
 import { isQuietHours } from './night-plan.js'
+import { describeMood, moodCause, formatRelationship, formatMemory, formatDialogue, rememberDialogue } from './expression.js'
 
 const SHANGHAI_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' })
 
@@ -40,12 +41,11 @@ export async function extractText(value) {
 }
 
 function relationshipFor(profile) {
-  return `阶段：${profile.tier ?? 'neutral'}；好感：${profile.affinity ?? 55}/100；互动：${profile.interactions ?? 0} 次`
+  return formatRelationship(profile)
 }
 
 function stateLine(life) {
-  const mood = life.mood ?? {}
-  return `心情：愉悦 ${mood.valence ?? 0}，精力 ${mood.energy ?? 0.5}，社交 ${mood.social ?? 0.5}，烦躁 ${mood.irritation ?? 0}；地点：${life.location ?? '鱼缸角落'}`
+  return `${describeMood(life.mood, life.moodCause)}；地点：${life.location ?? '鱼缸角落'}`
 }
 
 export async function processInbox({
@@ -93,6 +93,8 @@ export async function processInbox({
 
     const classification = classifyByRules(event.payload?.text ?? '', { uid, ownerUid: config.ownerUid })
     state.life.mood = applyMoodImpact(state.life.mood, classification)
+    state.life.moodCause = moodCause(classification)
+    state.life.moodChangedAt = now
     const profile = applyAffinity(state.users[uid] ?? initialUserProfile(uid), classification, now)
     state.users[uid] = profile
 
@@ -177,19 +179,21 @@ export async function processInbox({
     const recalled = memoryRecall
       ? await memoryRecall(uid, event.payload?.text ?? '')
       : recallMemories(memories, { uid, text: event.payload?.text ?? '', limit: 5 })
+    const recent = formatDialogue(profile.dialogue).split('\n').filter(Boolean)
     const prompt = composeReplyPrompt({
       identity: config.identity,
       state: stateLine(state.life),
       relationship: relationshipFor(profile),
-      memories: recalled.map((memory) => `（${memory.type ?? 'episodic'}）${memory.text}`),
+      memories: recalled.map(formatMemory),
       memes: (memes ?? [])
         .filter((meme) => meme.status === 'approved' && meme.riskLevel !== 'high')
         .slice(0, 3)
         .map((meme) => `「${meme.term}」：${meme.meaning}`),
-      recent: [],
+      recent,
       message: event.payload?.text ?? ''
     })
 
+    let assistantText = ''
     try {
       prompted += 1
       logger('[character-host] prompt sent', { eventId: event.eventId, uid, prompt })
@@ -200,6 +204,7 @@ export async function processInbox({
       if (!decision.ok) {
         logger('[character-host] 回复 JSON 不合法', { eventId: event.eventId, reason: decision.reason })
       } else if (decision.value.action === 'reply') {
+        assistantText = decision.value.text
         if (event.target?.kind === 'video') {
           if (dispatcher) {
             const result = await dispatcher.sendComment({
@@ -231,6 +236,8 @@ export async function processInbox({
           logger(`[character-host] ${event.target?.kind ?? 'unknown'} 暂不支持主动回复`)
         }
       }
+      rememberDialogue(profile, 'user', event.payload?.text ?? '', now)
+      if (assistantText) rememberDialogue(profile, 'assistant', assistantText, now)
       remember(event.eventId)
       processed += 1
       persist?.(state)

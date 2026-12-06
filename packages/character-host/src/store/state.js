@@ -21,6 +21,6 @@ export function initialUserProfile(uid) {
   return {
     schema: 1, uid, affinity: 55, trust: 0.5, familiarity: 0,
     tier: 'neutral', interactions: 0, strikes: 0, ignoreUntil: null,
-    boundaries: [], topics: [], lastSeen: null
+    boundaries: [], topics: [], dialogue: [], lastSeen: null
   }
 }

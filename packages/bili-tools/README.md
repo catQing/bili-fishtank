@@ -1,6 +1,6 @@
 # @fishtank/bili-tools
 
-B 站 API 命令行工具（插件 A）。提供扫码登录、账号状态查询，评论/楼中楼/动态评论/私信读取，以及评论、动态、点赞、收藏、关注等写操作。成功结果以 JSON 输出到 stdout，运行时错误以 JSON 输出到 stderr。
+B 站 API 命令行工具（插件 A）。提供扫码登录、账号状态查询，评论/楼中楼/动态评论/私信读取与发送，以及评论、动态、点赞、收藏、关注等写操作。成功结果以 JSON 输出到 stdout，运行时错误以 JSON 输出到 stderr。
 
 本包是 `bili-fishtank` DSH 插件的 CLI 层，插件根提供 `lib/index.js` 暴露 `biliFishtank.cli`。
 
@@ -73,6 +73,7 @@ popular [--ps 1-20] [--pn N]
 thread --oid --root --type 1|11|17 --bvid --ps --pn
 dynamic-comments <dynamicId> --type 11|17 --sort hot|time --ps --pn
 dm --sessions | dm --messages --talker <id> [--session-type 1|2] [--size N]
+dm-send --to <uid> --message <text> --dry|--go
 comment --oid --bvid --message [--root --parent] [--type] --dry|--go
 dynamic --text --dry|--go
 like --bvid --check|--dry|--go [--unlike]
@@ -92,6 +93,7 @@ follow --fid --dry|--go [--unfollow]
 | `dynamic-comments` | 读取动态评论 | `--type 11`、`--sort hot`、`--ps 20`、`--pn 1`；`type` 为 11/17 |
 | `dm --sessions` | 读取私信会话列表 | 默认返回 20 条 |
 | `dm --messages` | 读取与指定用户的私信 | 默认 `--session-type 1`、`--size 20`；`--talker` 必填 |
+| `dm-send` | 发送私信 | 正文最多 300 字；`--to`、`--message` 必填；需 `bili_jct` 和 `DedeUserID` |
 | `comment` | 发表评论 | `--type 1`；消息最多 1000 字符；`--oid`、`--message` 必填，`--bvid` 可选 |
 | `dynamic` | 发布动态 | 文本最多 300 字符 |
 | `like` | 查询点赞状态 / 点赞 / 取消赞 | `--check` 只读；`--unlike` 取消赞；非 `--check` 时必须 `--dry`/`--go` 二选一 |

@@ -2,7 +2,7 @@
 
 `bili-fishtank` 是一个面向 B 站的 npm workspaces 工作区：
 
-- 插件 A（`@fishtank/bili-tools`）：登录、评论/楼中楼/动态评论/私信读取，以及评论、动态、点赞、收藏、关注等写操作的 CLI。
+- 插件 A（`@fishtank/bili-tools`）：登录、评论/楼中楼/动态评论/私信读取与发送，以及评论、动态、点赞、收藏、关注等写操作的 CLI。
 - 插件 B（`@fishtank/character-host`）：小鲸鱼月汐的宿主状态机、夜间作息、心情/好感度、评论轮询与回复闭环。
 
 两个包相互独立，但根 DSH Bundle 会同时加载 CLI 服务与 `characterHost` 服务。
@@ -72,7 +72,7 @@ dsh plugin --profile desktop add "link:D:\Qing_Code\bili-fishtank"
 npm test
 ```
 
-当前共 **379** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie；其中一个测试会把 `dist/bili.mjs` 复制到临时目录并运行 `help`，验证 bundle 不依赖 workspace 或 `node_modules`。
+当前共 **387** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie；其中一个测试会把 `dist/bili.mjs` 复制到临时目录并运行 `help`，验证 bundle 不依赖 workspace 或 `node_modules`。
 
 ## 使用
 

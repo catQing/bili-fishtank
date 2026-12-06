@@ -16,6 +16,7 @@ import { createOutbox } from '../src/store/outbox.js'
 import { readJson, writeJsonAtomic } from '../src/store/json-store.js'
 import { readUsers, writeUser } from '../src/store/users.js'
 import { readConfig, DEFAULT_CONFIG, publicConfig, sanitizeConfigPatch } from '../src/config.js'
+import { loadPersona } from '../src/persona.js'
 import { paths } from '../src/paths.js'
 import { createMemoryStore } from '../src/memory/store.js'
 import { extractPrompt, parseMemoryCandidates } from '../src/memory/extract.js'
@@ -72,6 +73,10 @@ export function apply(ctx, options = {}) {
   }
 
   const config = { ...DEFAULT_CONFIG, ...(options.config ?? readConfig()) }
+  const persona = loadPersona({
+    fallback: config.identity && config.identity !== DEFAULT_CONFIG.identity ? config.identity : ''
+  })
+  config.identity = persona
   if (!options.config && !fs.existsSync(paths.config)) {
     writeJsonAtomic(paths.config, { ...DEFAULT_CONFIG, siliconflowApiKey: '' })
   }
@@ -92,6 +97,8 @@ export function apply(ctx, options = {}) {
     engagementDay: todayInShanghai(Date.now()),
     autonomousRepliesToday: 0,
     lastAutonomousReplyAt: 0,
+    dmDay: todayInShanghai(Date.now()),
+    dmRepliesToday: 0,
     lastMemoryExtractAt: 0,
     lastForgetAt: 0,
     lastDiaryAt: 0,
@@ -220,7 +227,8 @@ export function apply(ctx, options = {}) {
           autonomousRepliesPerDay: config.autonomousRepliesPerDay ?? 5,
           sessionId: session.sessionId,
           version: currentVersion,
-          configPath: paths.config
+          configPath: paths.config,
+          personaPath: paths.persona
         }
       })
     })
@@ -629,6 +637,7 @@ export function apply(ctx, options = {}) {
         ? life.lastWatched
         : null
       const response = await promptSession(buildProactivePrompt({
+        identity: config.identity,
         kind: watched ? '观后感' : 'daily',
         moment: watched
           ? `刚看了《${watched.title}》${watched.desc ? `：${watched.desc}` : ''}`

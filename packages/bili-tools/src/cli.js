@@ -8,6 +8,7 @@ import { readPopular } from './commands/popular.js'
 import { readThread } from './commands/thread.js'
 import { readDynamicComments } from './commands/dynamic-comments.js'
 import { listSessions, readMessages } from './commands/dm.js'
+import { sendDm } from './commands/dm-send.js'
 import { postComment } from './commands/comment.js'
 import { postDynamic } from './commands/dynamic.js'
 import { decideLike } from './commands/like.js'
@@ -24,6 +25,7 @@ const USAGE = [
   '  thread                          读取楼中楼 (--oid --root --type --bvid --ps --pn)',
   '  dynamic-comments <dynamicId>    读取动态评论 (--type --sort --ps 1-20 --pn)',
   '  dm                              --sessions | --messages --talker <id>',
+  '  dm-send                        发送私信 (--to --message --dry|--go)',
   '  comment                         发表评论 (--oid --bvid --message --root --parent --type --dry|--go)',
   '  dynamic                         发布动态 (--text --dry|--go)',
   '  like                            点赞 (--bvid --check --unlike --dry|--go)',
@@ -45,6 +47,7 @@ const COMMANDS = new Set([
   'thread',
   'dynamic-comments',
   'dm',
+  'dm-send',
   'comment',
   'dynamic',
   'like',
@@ -55,6 +58,7 @@ const COMMANDS = new Set([
 const REQUIRED_FLAGS = {
   thread: ['oid', 'root'],
   comment: ['oid', 'message'],
+  'dm-send': ['to', 'message'],
   dynamic: ['text'],
   like: ['bvid'],
   fav: ['aid', 'media'],
@@ -238,6 +242,16 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
         size: Number(flags.size ?? 20)
       }))
     }
+    return 0
+  }
+  if (command === 'dm-send') {
+    outputJson(io, await sendDm({
+      toUid: flags.to,
+      message: flags.message,
+      dry: flags.dry,
+      go: flags.go,
+      cookie
+    }))
     return 0
   }
   if (command === 'comment') {

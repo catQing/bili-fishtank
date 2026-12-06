@@ -259,9 +259,8 @@ test('pipeline does not send when the model output is not valid JSON', async () 
   assert.equal(result.life.handledEvents.includes('e3'), true)
 })
 
-test('pipeline skips DM replies because no DM send API exists yet', async () => {
-  const messages = []
-  let sends = 0
+test('pipeline ignores non-owner DMs', async () => {
+  let prompts = 0
   const result = await processInbox({
     inbox: memoryInbox([event({
       eventId: 'e4',
@@ -271,15 +270,39 @@ test('pipeline skips DM replies because no DM send API exists yet', async () => 
     })]),
     life: initialLifeState(),
     users: {},
-    session: { prompt: async () => '{"action":"reply","text":"晚安","reason":"回应"}' },
-    dispatcher: { sendComment: async () => { sends += 1; return { ok: true } } },
+    session: { prompt: async () => { prompts += 1; return '{"action":"reply","text":"晚安","reason":"回应"}' } },
+    dispatcher: { sendDm: async () => ({ ok: true }) },
     config,
     now: NOW,
-    random: () => 0,
-    logger: (message) => messages.push(message)
+    random: () => 0
   })
 
-  assert.equal(sends, 0)
+  assert.equal(prompts, 0)
   assert.equal(result.life.handledEvents.includes('e4'), true)
-  assert.match(messages.join('\n'), /暂不支持主动回复/)
+})
+
+test('pipeline replies to the owner over DM', async () => {
+  const sent = []
+  const result = await processInbox({
+    inbox: memoryInbox([event({
+      eventId: 'e10',
+      type: 'dm.received',
+      target: { kind: 'dm', oid: '10001', type: 1 },
+      payload: { text: '晚安' }
+    })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => '{"action":"reply","text":"晚安","reason":"回应"}' },
+    dispatcher: {
+      sendDm: async (input) => { sent.push(input); return { ok: true, data: { msgKey: 'm1' } } }
+    },
+    config: { ...config, ownerUid: '10001' },
+    now: NOW,
+    random: () => 0
+  })
+
+  assert.equal(result.replies, 1)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].toUid, '10001')
+  assert.equal(result.life.dmRepliesToday, 1)
 })

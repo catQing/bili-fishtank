@@ -49,6 +49,7 @@ export function parseProactiveDecision(raw) {
 }
 
 export function buildProactivePrompt({
+  identity = IDENTITY,
   kind = 'daily',
   moment = '',
   state = '',
@@ -57,7 +58,7 @@ export function buildProactivePrompt({
 } = {}) {
   return [
     '## 身份',
-    IDENTITY,
+    renderValue(identity, IDENTITY),
     '',
     '## 当前状态',
     renderValue(state),

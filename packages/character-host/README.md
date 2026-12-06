@@ -56,9 +56,13 @@ node packages/character-host/bin/character.mjs approve <term>
 node packages/character-host/bin/character.mjs reject <term>
 ```
 
+## 人设
+
+插件内置 `persona/default.md`，首次启动会写到 `~/.dsh/whale-bili/persona.md`。回复、兴趣总结和主动动态统一读取这份人设；你可以直接编辑文件，重启 DSH 后生效。
+
 ## 尚未实现
 
-- 私信回复（无发送私信 API）
+- 她主动发起私信（当前只实现了回复 `ownerUid` 的私信，需要双方互关）
 - LanceDB 原生后端（当前向量库为 JSON 后端；embedding/rerank 已接入）
 
 ## 测试

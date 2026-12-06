@@ -149,6 +149,27 @@ test('dispatcher marks a failed send without touching requestId', async () => {
   assert.equal(outbox.rows[0].id, 'eff_1')
 })
 
+test('dispatcher sends a DM through dm-send and records the receipt', async () => {
+  const outbox = createOutbox()
+  const calls = []
+  const dispatcher = createDispatcher({
+    runBili: async (args) => {
+      calls.push(args)
+      return args.includes('--dry')
+        ? { ok: true, code: 0, data: {}, requestId: 'dry' }
+        : { ok: true, code: 0, data: { msgKey: 'm1' }, requestId: 'send' }
+    },
+    outbox
+  })
+  const result = await dispatcher.sendDm({ toUid: '10001', message: '晚安' })
+  assert.equal(result.data.msgKey, 'm1')
+  assert.equal(calls[0][0], 'dm-send')
+  assert.ok(calls[0].includes('--to'))
+  assert.equal(outbox.rows[0].type, 'SendDm')
+  assert.equal(outbox.rows[0].status, 'sent')
+  assert.equal(outbox.rows[0].receipt, 'm1')
+})
+
 test('dispatcher posts a dynamic and records its id', async () => {
   const outbox = createOutbox()
   const dispatcher = createDispatcher({

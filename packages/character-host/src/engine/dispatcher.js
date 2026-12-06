@@ -19,7 +19,7 @@ export function createDispatcher({ runBili, outbox } = {}) {
   async function finish(effectId, status, result) {
     if (effectId === null || !outbox?.mark) return
     const extra = status === 'sent'
-      ? { receipt: result?.data?.rpid ?? result?.data?.dynamic_id ?? result?.data?.dynamic_id_str ?? null }
+      ? { receipt: result?.data?.rpid ?? result?.data?.dynamic_id ?? result?.data?.dynamic_id_str ?? result?.data?.msgKey ?? null }
       : { code: result?.code ?? 'UNKNOWN', message: result?.message ?? '' }
     await outbox.mark(effectId, status, extra)
   }
@@ -37,6 +37,16 @@ export function createDispatcher({ runBili, outbox } = {}) {
       const dry = await runBili([...args, '--dry'])
       if (!dry?.ok) return dry
       const effectId = await addEffect('SendComment', args)
+      const result = await runBili([...args, '--go'])
+      await finish(effectId, result?.ok ? 'sent' : 'failed', result)
+      return result
+    },
+
+    async sendDm({ toUid, message }) {
+      const args = ['dm-send', '--to', String(toUid), '--message', message]
+      const dry = await runBili([...args, '--dry'])
+      if (!dry?.ok) return dry
+      const effectId = await addEffect('SendDm', args)
       const result = await runBili([...args, '--go'])
       await finish(effectId, result?.ok ? 'sent' : 'failed', result)
       return result

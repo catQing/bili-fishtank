@@ -1581,10 +1581,10 @@ var require_segments = __commonJS({
       const segs = getSegmentsFromString(data, Utils.isKanjiModeEnabled());
       const nodes = buildNodes(segs);
       const graph = buildGraph(nodes, version);
-      const path2 = dijkstra.find_path(graph.map, "start", "end");
+      const path3 = dijkstra.find_path(graph.map, "start", "end");
       const optimizedSegs = [];
-      for (let i = 1; i < path2.length - 1; i++) {
-        optimizedSegs.push(graph.table[path2[i]].node);
+      for (let i = 1; i < path3.length - 1; i++) {
+        optimizedSegs.push(graph.table[path3[i]].node);
       }
       return exports.fromArray(mergeSegments(optimizedSegs));
     };
@@ -4020,7 +4020,7 @@ var require_utils2 = __commonJS({
 // node_modules/qrcode/lib/renderer/png.js
 var require_png2 = __commonJS({
   "node_modules/qrcode/lib/renderer/png.js"(exports) {
-    var fs2 = __require("fs");
+    var fs3 = __require("fs");
     var PNG = require_png().PNG;
     var Utils = require_utils2();
     exports.render = function render(qrData, options) {
@@ -4061,7 +4061,7 @@ var require_png2 = __commonJS({
       });
       png.pack();
     };
-    exports.renderToFile = function renderToFile(path2, qrData, options, cb) {
+    exports.renderToFile = function renderToFile(path3, qrData, options, cb) {
       if (typeof cb === "undefined") {
         cb = options;
         options = void 0;
@@ -4072,7 +4072,7 @@ var require_png2 = __commonJS({
         called = true;
         cb.apply(null, args);
       };
-      const stream = fs2.createWriteStream(path2);
+      const stream = fs3.createWriteStream(path3);
       stream.on("error", done);
       stream.on("close", done);
       exports.renderToFileStream(stream, qrData, options);
@@ -4134,14 +4134,14 @@ var require_utf8 = __commonJS({
       }
       return output;
     };
-    exports.renderToFile = function renderToFile(path2, qrData, options, cb) {
+    exports.renderToFile = function renderToFile(path3, qrData, options, cb) {
       if (typeof cb === "undefined") {
         cb = options;
         options = void 0;
       }
-      const fs2 = __require("fs");
+      const fs3 = __require("fs");
       const utf8 = exports.render(qrData, options);
-      fs2.writeFile(path2, utf8, cb);
+      fs3.writeFile(path3, utf8, cb);
     };
   }
 });
@@ -4262,7 +4262,7 @@ var require_svg_tag = __commonJS({
       return str;
     }
     function qrToPath(data, size, margin) {
-      let path2 = "";
+      let path3 = "";
       let moveBy = 0;
       let newRow = false;
       let lineLength = 0;
@@ -4273,19 +4273,19 @@ var require_svg_tag = __commonJS({
         if (data[i]) {
           lineLength++;
           if (!(i > 0 && col > 0 && data[i - 1])) {
-            path2 += newRow ? svgCmd("M", col + margin, 0.5 + row + margin) : svgCmd("m", moveBy, 0);
+            path3 += newRow ? svgCmd("M", col + margin, 0.5 + row + margin) : svgCmd("m", moveBy, 0);
             moveBy = 0;
             newRow = false;
           }
           if (!(col + 1 < size && data[i + 1])) {
-            path2 += svgCmd("h", lineLength);
+            path3 += svgCmd("h", lineLength);
             lineLength = 0;
           }
         } else {
           moveBy++;
         }
       }
-      return path2;
+      return path3;
     }
     exports.render = function render(qrData, options, cb) {
       const opts = Utils.getOptions(options);
@@ -4293,10 +4293,10 @@ var require_svg_tag = __commonJS({
       const data = qrData.modules.data;
       const qrcodesize = size + opts.margin * 2;
       const bg = !opts.color.light.a ? "" : "<path " + getColorAttrib(opts.color.light, "fill") + ' d="M0 0h' + qrcodesize + "v" + qrcodesize + 'H0z"/>';
-      const path2 = "<path " + getColorAttrib(opts.color.dark, "stroke") + ' d="' + qrToPath(data, size, opts.margin) + '"/>';
+      const path3 = "<path " + getColorAttrib(opts.color.dark, "stroke") + ' d="' + qrToPath(data, size, opts.margin) + '"/>';
       const viewBox = 'viewBox="0 0 ' + qrcodesize + " " + qrcodesize + '"';
       const width = !opts.width ? "" : 'width="' + opts.width + '" height="' + opts.width + '" ';
-      const svgTag = '<svg xmlns="http://www.w3.org/2000/svg" ' + width + viewBox + ' shape-rendering="crispEdges">' + bg + path2 + "</svg>\n";
+      const svgTag = '<svg xmlns="http://www.w3.org/2000/svg" ' + width + viewBox + ' shape-rendering="crispEdges">' + bg + path3 + "</svg>\n";
       if (typeof cb === "function") {
         cb(null, svgTag);
       }
@@ -4310,15 +4310,15 @@ var require_svg = __commonJS({
   "node_modules/qrcode/lib/renderer/svg.js"(exports) {
     var svgTagRenderer = require_svg_tag();
     exports.render = svgTagRenderer.render;
-    exports.renderToFile = function renderToFile(path2, qrData, options, cb) {
+    exports.renderToFile = function renderToFile(path3, qrData, options, cb) {
       if (typeof cb === "undefined") {
         cb = options;
         options = void 0;
       }
-      const fs2 = __require("fs");
+      const fs3 = __require("fs");
       const svgTag = exports.render(qrData, options);
       const xmlStr = '<?xml version="1.0" encoding="utf-8"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">' + svgTag;
-      fs2.writeFile(path2, xmlStr, cb);
+      fs3.writeFile(path3, xmlStr, cb);
     };
   }
 });
@@ -4476,8 +4476,8 @@ var require_server = __commonJS({
         cb
       };
     }
-    function getTypeFromFilename(path2) {
-      return path2.slice((path2.lastIndexOf(".") - 1 >>> 0) + 2).toLowerCase();
+    function getTypeFromFilename(path3) {
+      return path3.slice((path3.lastIndexOf(".") - 1 >>> 0) + 2).toLowerCase();
     }
     function getRendererFromType(type) {
       switch (type) {
@@ -4541,17 +4541,17 @@ var require_server = __commonJS({
       const renderer = getRendererFromType(params.opts.type);
       return render(renderer.renderToBuffer, text, params);
     };
-    exports.toFile = function toFile(path2, text, opts, cb) {
-      if (typeof path2 !== "string" || !(typeof text === "string" || typeof text === "object")) {
+    exports.toFile = function toFile(path3, text, opts, cb) {
+      if (typeof path3 !== "string" || !(typeof text === "string" || typeof text === "object")) {
         throw new Error("Invalid argument");
       }
       if (arguments.length < 3 && !canPromise()) {
         throw new Error("Too few arguments provided");
       }
       const params = checkParams(text, opts, cb);
-      const type = params.opts.type || getTypeFromFilename(path2);
+      const type = params.opts.type || getTypeFromFilename(path3);
       const renderer = getRendererFromType(type);
-      const renderToFile = renderer.renderToFile.bind(null, path2);
+      const renderToFile = renderer.renderToFile.bind(null, path3);
       return render(renderToFile, text, params);
     };
     exports.toFileStream = function toFileStream(stream, text, opts) {
@@ -5051,8 +5051,8 @@ function getErrorMap() {
 
 // node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path2, errorMaps, issueData } = params;
-  const fullPath = [...path2, ...issueData.path || []];
+  const { data, path: path3, errorMaps, issueData } = params;
+  const fullPath = [...path3, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -5168,11 +5168,11 @@ var errorUtil;
 
 // node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path2, key) {
+  constructor(parent, value, path3, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path2;
+    this._path = path3;
     this._key = key;
   }
   get path() {
@@ -9678,6 +9678,12 @@ async function readMessages({ talkerId, sessionType = 1, size = 20, cookie, fetc
   return { ok: true, code: 0, message: "OK", requestId, data: { events, skipped } };
 }
 
+// packages/bili-tools/src/commands/dm-send.js
+import crypto2 from "node:crypto";
+import fs2 from "node:fs";
+import os2 from "node:os";
+import path2 from "node:path";
+
 // packages/bili-tools/src/commands/write-utils.js
 function assertOptionalBoolean(value, field) {
   if (value !== void 0 && typeof value !== "boolean") {
@@ -9723,9 +9729,105 @@ async function requestWrite(promise, requestId) {
   }
 }
 
+// packages/bili-tools/src/commands/dm-send.js
+var SEND_URL = "https://api.vc.bilibili.com/web_im/v1/web_im/send_msg";
+var MAX_MESSAGE_LENGTH = 300;
+function cookieValue(cookie, name) {
+  if (typeof cookie !== "string") return "";
+  for (const part of cookie.split(";")) {
+    const separator = part.indexOf("=");
+    if (separator > 0 && part.slice(0, separator).trim() === name) {
+      return part.slice(separator + 1).trim();
+    }
+  }
+  return "";
+}
+function stableDevId() {
+  const dir = process.env.BILI_CRED_PATH ? path2.dirname(process.env.BILI_CRED_PATH) : path2.join(os2.homedir(), ".bili-ai");
+  const file = path2.join(dir, "dev_id");
+  try {
+    const value2 = fs2.readFileSync(file, "utf8").trim();
+    if (/^WEB-[0-9A-F-]{20,}$/i.test(value2)) return value2;
+  } catch {
+  }
+  const value = `WEB-${crypto2.randomUUID().toUpperCase()}`;
+  try {
+    fs2.mkdirSync(dir, { recursive: true });
+    fs2.writeFileSync(file, `${value}
+`, { mode: 384 });
+  } catch (error) {
+    throw new BiliError("BAD_CREDENTIALS", "\u65E0\u6CD5\u4FDD\u5B58\u79C1\u4FE1\u8BBE\u5907 ID", { cause: error });
+  }
+  return value;
+}
+async function sendDm({ toUid, message, dry, go, cookie, fetchImpl = fetch } = {}) {
+  const requestId = newRequestId();
+  let csrf;
+  let receiver;
+  let sender;
+  try {
+    assertWriteMode(dry, go);
+    receiver = requirePositiveId(toUid, "toUid");
+    sender = requirePositiveId(cookieValue(cookie, "DedeUserID"), "senderUid");
+    if (typeof message !== "string" || message.trim() === "") {
+      throw new BiliError("BAD_ARGUMENTS", "message \u4E0D\u80FD\u4E3A\u7A7A", { details: { field: "message" } });
+    }
+    if (message.length > MAX_MESSAGE_LENGTH) {
+      throw new BiliError("BAD_ARGUMENTS", `message \u4E0D\u80FD\u8D85\u8FC7 ${MAX_MESSAGE_LENGTH} \u4E2A\u5B57\u7B26`, { details: { field: "message" } });
+    }
+    csrf = requireCsrf(cookie);
+  } catch (error) {
+    if (error && typeof error === "object" && !error.requestId) error.requestId = requestId;
+    throw error;
+  }
+  const body = {
+    "msg[sender_uid]": sender,
+    "msg[receiver_id]": receiver,
+    "msg[receiver_type]": "1",
+    "msg[msg_type]": "1",
+    "msg[msg_status]": "0",
+    "msg[timestamp]": String(Math.floor(Date.now() / 1e3)),
+    "msg[dev_id]": stableDevId(),
+    "msg[content]": JSON.stringify({ content: message }),
+    csrf
+  };
+  if (dry) {
+    return {
+      ok: true,
+      code: 0,
+      message: "dry-run",
+      requestId,
+      data: { dry: true, toUid: receiver, body: { ...body, csrf: "***" } }
+    };
+  }
+  const payload = await requestWrite(requestJson({
+    url: SEND_URL,
+    method: "POST",
+    form: body,
+    cookie,
+    referer: "https://message.bilibili.com/",
+    fetchImpl
+  }), requestId);
+  if (payload?.code !== 0) {
+    const error = new BiliError("DM_FAILED", `\u79C1\u4FE1\u53D1\u9001\u5931\u8D25\uFF1A${payload?.code ?? "null"} ${payload?.message ?? ""}`, {
+      details: { code: payload?.code ?? null, message: payload?.message ?? null }
+    });
+    error.requestId = requestId;
+    throw error;
+  }
+  const msgKey = payload?.data?.msg_key_str ?? payload?.data?.msg_key ?? null;
+  return {
+    ok: true,
+    code: 0,
+    message: "OK",
+    requestId,
+    data: { msgKey: msgKey === null ? null : String(msgKey) }
+  };
+}
+
 // packages/bili-tools/src/commands/comment.js
 var COMMENT_TYPES = /* @__PURE__ */ new Set([1, 11, 17]);
-var MAX_MESSAGE_LENGTH = 1e3;
+var MAX_MESSAGE_LENGTH2 = 1e3;
 var HOME_REFERER = "https://www.bilibili.com/";
 function normalizeCommentInput({ oid, bvid, message, root, parent, type }) {
   const normalizedOid = requirePositiveId(oid, "oid");
@@ -9734,8 +9836,8 @@ function normalizeCommentInput({ oid, bvid, message, root, parent, type }) {
   if (typeof message !== "string" || message.trim() === "") {
     throw new BiliError("BAD_ARGUMENTS", "message \u4E0D\u80FD\u4E3A\u7A7A", { details: { field: "message" } });
   }
-  if (message.length > MAX_MESSAGE_LENGTH) {
-    throw new BiliError("BAD_ARGUMENTS", `message \u4E0D\u80FD\u8D85\u8FC7 ${MAX_MESSAGE_LENGTH} \u4E2A\u5B57\u7B26`, {
+  if (message.length > MAX_MESSAGE_LENGTH2) {
+    throw new BiliError("BAD_ARGUMENTS", `message \u4E0D\u80FD\u8D85\u8FC7 ${MAX_MESSAGE_LENGTH2} \u4E2A\u5B57\u7B26`, {
       details: { field: "message" }
     });
   }
@@ -10080,6 +10182,7 @@ var USAGE = [
   "  thread                          \u8BFB\u53D6\u697C\u4E2D\u697C (--oid --root --type --bvid --ps --pn)",
   "  dynamic-comments <dynamicId>    \u8BFB\u53D6\u52A8\u6001\u8BC4\u8BBA (--type --sort --ps 1-20 --pn)",
   "  dm                              --sessions | --messages --talker <id>",
+  "  dm-send                        \u53D1\u9001\u79C1\u4FE1 (--to --message --dry|--go)",
   "  comment                         \u53D1\u8868\u8BC4\u8BBA (--oid --bvid --message --root --parent --type --dry|--go)",
   "  dynamic                         \u53D1\u5E03\u52A8\u6001 (--text --dry|--go)",
   "  like                            \u70B9\u8D5E (--bvid --check --unlike --dry|--go)",
@@ -10100,6 +10203,7 @@ var COMMANDS = /* @__PURE__ */ new Set([
   "thread",
   "dynamic-comments",
   "dm",
+  "dm-send",
   "comment",
   "dynamic",
   "like",
@@ -10109,6 +10213,7 @@ var COMMANDS = /* @__PURE__ */ new Set([
 var REQUIRED_FLAGS = {
   thread: ["oid", "root"],
   comment: ["oid", "message"],
+  "dm-send": ["to", "message"],
   dynamic: ["text"],
   like: ["bvid"],
   fav: ["aid", "media"],
@@ -10282,6 +10387,16 @@ ${USAGE}`);
         size: Number(flags.size ?? 20)
       }));
     }
+    return 0;
+  }
+  if (command === "dm-send") {
+    outputJson(io, await sendDm({
+      toUid: flags.to,
+      message: flags.message,
+      dry: flags.dry,
+      go: flags.go,
+      cookie
+    }));
     return 0;
   }
   if (command === "comment") {

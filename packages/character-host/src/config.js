@@ -7,6 +7,8 @@ export const DEFAULT_CONFIG = {
   ownerUid: '',
   watchBvids: [],
   dmEnabled: true,
+  dmReplyEnabled: true,
+  dmReplyDailyMax: 10,
   dmSessions: 5,
   ingestMs: 120000,
   tickMs: 600000,
@@ -37,7 +39,7 @@ export const DEFAULT_CONFIG = {
 
 const UID = /^\d{1,20}$/
 const BVID = /^BV[0-9A-Za-z]{10}$/
-const BOOLEAN_KEYS = ['proactive', 'browseEnabled', 'memoryEnabled', 'diaryEnabled', 'memeEnabled', 'dmEnabled']
+const BOOLEAN_KEYS = ['proactive', 'browseEnabled', 'memoryEnabled', 'diaryEnabled', 'memeEnabled', 'dmEnabled', 'dmReplyEnabled']
 const NUMBER_KEYS = {
   ingestMs: [30000, 3600000],
   tickMs: [60000, 3600000],
@@ -53,7 +55,8 @@ const NUMBER_KEYS = {
   maxActiveMemories: [10, 100000],
   diaryMs: [60000, 86400000],
   memeLearnMs: [60000, 86400000],
-  dmSessions: [1, 20]
+  dmSessions: [1, 20],
+  dmReplyDailyMax: [0, 100]
 }
 
 export function publicConfig(config) {
@@ -145,6 +148,7 @@ export function readConfig(file = paths.config) {
     diaryMs: Number.isInteger(value.diaryMs) ? value.diaryMs : DEFAULT_CONFIG.diaryMs,
     diaryScope: value.diaryScope === 'public' ? 'public' : 'private',
     memeLearnMs: Number.isInteger(value.memeLearnMs) ? value.memeLearnMs : DEFAULT_CONFIG.memeLearnMs,
+    dmReplyDailyMax: Number.isInteger(value.dmReplyDailyMax) ? value.dmReplyDailyMax : DEFAULT_CONFIG.dmReplyDailyMax,
     siliconflowApiKey: String(value.siliconflowApiKey || process.env.SILICONFLOW_API_KEY || '')
   }
 }

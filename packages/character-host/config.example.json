@@ -25,5 +25,7 @@
   "siliconflowApiKey": "",
   "identity": "你是小鲸鱼月汐，一条住在赛博鱼缸里的鲸鱼。\n你说话短、具体、有自己的节奏；会接梗，但不编造经历，不泄露隐私。",
   "autonomousRepliesPerDay": 5,
-  "autonomousReplyGapMs": 1800000
+  "autonomousReplyGapMs": 1800000,
+  "dmReplyEnabled": true,
+  "dmReplyDailyMax": 10
 }

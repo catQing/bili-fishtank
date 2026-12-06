@@ -127,6 +127,22 @@ export async function processInbox({
       state.life.lastAutonomousReplyAt = now
     }
 
+    if (event.target?.kind === 'dm') {
+      const day = SHANGHAI_DAY.format(new Date(now))
+      if (state.life.dmDay !== day) {
+        state.life.dmDay = day
+        state.life.dmRepliesToday = 0
+      }
+      const owner = String(config.ownerUid ?? '')
+      const dmMax = Number(config.dmReplyDailyMax ?? 10)
+      if (!owner || uid !== owner || config.dmReplyEnabled === false || (state.life.dmRepliesToday ?? 0) >= dmMax) {
+        remember(event.eventId)
+        processed += 1
+        persist?.(state)
+        continue
+      }
+    }
+
     const muted = profile.ignoreUntil !== null && profile.ignoreUntil > now
     if (classification.shouldReply === 'no' || classification.boundary === 'harassment' || classification.boundary === 'sexual' || muted) {
       remember(event.eventId)
@@ -196,6 +212,18 @@ export async function processInbox({
             else logger(`[character-host] 评论发送失败: ${result?.code ?? 'UNKNOWN'}`)
           } else {
             logger('[character-host] 未配置 dispatcher，跳过评论发送')
+          }
+        } else if (event.target?.kind === 'dm') {
+          if (dispatcher) {
+            const result = await dispatcher.sendDm({ toUid: uid, message: decision.value.text })
+            if (result?.ok) {
+              replies += 1
+              state.life.dmRepliesToday = (state.life.dmRepliesToday ?? 0) + 1
+            } else {
+              logger(`[character-host] 私信发送失败: ${result?.code ?? 'UNKNOWN'}`)
+            }
+          } else {
+            logger('[character-host] 未配置 dispatcher，跳过私信发送')
           }
         } else {
           logger(`[character-host] ${event.target?.kind ?? 'unknown'} 暂不支持主动回复`)

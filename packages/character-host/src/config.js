@@ -2,7 +2,7 @@ import { readJson } from './store/json-store.js'
 import { paths } from './paths.js'
 
 export const DEFAULT_CONFIG = {
-  sessionId: 'xiaojingyu-yuexi-v3',
+  sessionId: 'xiaojingyu-yuexi-v4',
   sessionCwd: paths.work,
   selfUid: '',
   ownerUid: '',
@@ -171,7 +171,7 @@ export function readConfig(file = paths.config) {
     shareDailyMax: Number.isInteger(value.shareDailyMax) ? value.shareDailyMax : DEFAULT_CONFIG.shareDailyMax,
     shareGapMs: Number.isInteger(value.shareGapMs) ? value.shareGapMs : DEFAULT_CONFIG.shareGapMs,
     shareChannel: ['dm', 'comment', 'both'].includes(value.shareChannel) ? value.shareChannel : DEFAULT_CONFIG.shareChannel,
-    sessionId: ['her', 'bili-whale', 'xiaojingyu-yuexi', 'xiaojingyu-yuexi-v2'].includes(value.sessionId) || !value.sessionId ? DEFAULT_CONFIG.sessionId : String(value.sessionId),
+    sessionId: ['her', 'bili-whale', 'xiaojingyu-yuexi', 'xiaojingyu-yuexi-v2', 'xiaojingyu-yuexi-v3'].includes(value.sessionId) || !value.sessionId ? DEFAULT_CONFIG.sessionId : String(value.sessionId),
     sessionCwd: String(value.sessionCwd || DEFAULT_CONFIG.sessionCwd),
     siliconflowApiKey: String(value.siliconflowApiKey || process.env.SILICONFLOW_API_KEY || '')
   }

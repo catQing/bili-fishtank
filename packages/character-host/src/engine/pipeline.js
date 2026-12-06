@@ -55,6 +55,7 @@ export async function processInbox({
   maxEvents = 20,
   memories = [],
   memes = [],
+  memoryRecall = null,
   persist,
   logger = () => {}
 }) {
@@ -91,7 +92,9 @@ export async function processInbox({
       continue
     }
 
-    const recalled = recallMemories(memories, { uid, text: event.payload?.text ?? '', limit: 5 })
+    const recalled = memoryRecall
+      ? await memoryRecall(uid, event.payload?.text ?? '')
+      : recallMemories(memories, { uid, text: event.payload?.text ?? '', limit: 5 })
     const prompt = composeReplyPrompt({
       identity: config.identity,
       state: stateLine(state.life),

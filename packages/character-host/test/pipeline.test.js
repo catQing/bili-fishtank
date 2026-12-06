@@ -75,6 +75,20 @@ test('pipeline injects recalled memories and approved memes into the prompt', as
   assert.match(prompt, /yyds/)
 })
 
+test('pipeline can use an async vector recall instead of keyword recall', async () => {
+  let prompt = ''
+  await processInbox({
+    inbox: memoryInbox([event({ eventId: 'e6', payload: { text: '随便聊聊' } })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async (value) => { prompt = value; return '{"action":"skip","reason":"x"}' } },
+    dispatcher: null,
+    config,
+    memoryRecall: async () => [{ type: 'fact', text: '向量召回的白色饭碗' }]
+  })
+  assert.match(prompt, /向量召回的白色饭碗/)
+})
+
 test('pipeline never prompts for harassment and still marks it handled', async () => {
   let prompts = 0
   const result = await processInbox({

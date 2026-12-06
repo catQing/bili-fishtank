@@ -16,7 +16,10 @@ import { readConfig } from '../src/config.js'
 import { paths } from '../src/paths.js'
 import { createMemoryStore } from '../src/memory/store.js'
 import { extractPrompt, parseMemoryCandidates } from '../src/memory/extract.js'
-import { makeMemory } from '../src/memory/notes.js'
+import { makeMemory, recallMemories } from '../src/memory/notes.js'
+import { openVectorStore } from '../src/memory/lance.js'
+import { embedTexts, rerank } from '../src/memory/embedding.js'
+import { retrieveMemories } from '../src/memory/retrieve.js'
 import { createMemeStore } from '../src/meme/store.js'
 import { statisticalCandidates } from '../src/meme/filter.js'
 import { memeInferencePrompt, parseMemeInference } from '../src/meme/mine.js'
@@ -83,6 +86,30 @@ export function apply(ctx, options = {}) {
   const outbox = createOutbox(path.dirname(paths.outbox))
   const memoryStore = createMemoryStore(paths.memories)
   const memeStore = createMemeStore(paths.memes)
+  const apiKey = config.siliconflowApiKey
+  const vectorStorePromise = apiKey ? openVectorStore(paths.vectors) : null
+  let warnedVector = false
+
+  async function memoryRecall(uid, text) {
+    if (vectorStorePromise) {
+      try {
+        const vectorStore = await vectorStorePromise
+        const rows = await retrieveMemories({
+          query: text,
+          vectorStore,
+          embed: (texts) => embedTexts(texts, { apiKey }),
+          rerankFn: (query, documents, options) => rerank(query, documents, { apiKey, ...options }),
+          filters: { uid, scene: 'reply' },
+          limit: 5
+        })
+        if (rows.length > 0) return rows.map((row) => ({ type: row.type ?? 'episodic', text: row.text }))
+      } catch (error) {
+        if (!warnedVector) logger(`[character-host] 向量召回失败，回退关键词: ${error?.message ?? error}`)
+        warnedVector = true
+      }
+    }
+    return recallMemories(await memoryStore.list(), { uid, text, limit: 5 })
+  }
   const persist = (state) => {
     writeJsonAtomic(paths.life, state.life)
     for (const profile of Object.values(state.users ?? {})) writeUser(paths.users, profile)
@@ -118,7 +145,29 @@ export function apply(ctx, options = {}) {
         const uid = sourceEvents.find((event) => candidate.sourceEventIds.includes(event.id))?.uid ?? ''
         const memory = makeMemory(candidate, { uid, now })
         const added = await memoryStore.add(memory)
-        if (added.added) logger(`[character-host] 记住了一件事：${memory.text.slice(0, 40)}`)
+        if (added.added) {
+          logger(`[character-host] 记住了一件事：${memory.text.slice(0, 40)}`)
+          if (vectorStorePromise) {
+            try {
+              const [vector] = await embedTexts([memory.text], { apiKey })
+              const vectorStore = await vectorStorePromise
+              await vectorStore.upsert({
+                id: memory.id,
+                vector,
+                text: memory.text,
+                uid: memory.uid,
+                type: memory.type,
+                scene: memory.scope?.scenes ?? ['reply'],
+                visibility: memory.scope?.visibility ?? 'private',
+                status: 'active',
+                createdAt: memory.createdAt,
+                importance: memory.importance
+              })
+            } catch (error) {
+              logger(`[character-host] 记忆向量写入失败: ${error?.message ?? error}`)
+            }
+          }
+        }
       }
     }
     life.lastMemoryExtractAt = now
@@ -191,6 +240,7 @@ export function apply(ctx, options = {}) {
         config,
         memories,
         memes,
+        memoryRecall,
         persist,
         logger
       })

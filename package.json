@@ -5,16 +5,38 @@
   "private": true,
   "type": "module",
   "main": "lib/index.js",
-  "exports": { ".": "./lib/index.js", "./package.json": "./package.json" },
-  "files": ["lib", "cordis.patch.yml", "packages", "README.md"],
-  "bin": { "bili-fishtank": "packages/bili-tools/bin/bili.mjs" },
-  "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" }
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
   },
-  "workspaces": ["packages/*"],
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "packages",
+    "dist",
+    "README.md"
+  ],
+  "bin": {
+    "bili-fishtank": "dist/bili.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "test": "node --test packages/*/test/*.test.js test/*.test.js",
-    "bili": "node packages/bili-tools/bin/bili.mjs"
+    "bili": "node packages/bili-tools/bin/bili.mjs",
+    "build:bundle": "esbuild packages/bili-tools/bin/bili.mjs --bundle --platform=node --format=esm --outfile=dist/bili.mjs --banner:js=\"import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);\"",
+    "build": "npm run build:bundle"
   },
-  "engines": { "node": ">=22.13.0" }
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
 }

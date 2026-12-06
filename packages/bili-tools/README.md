@@ -4,6 +4,8 @@ B 站 API 命令行工具（插件 A）。提供扫码登录、账号状态查�
 
 本包是 `bili-fishtank` DSH 插件的 CLI 层，插件根提供 `lib/index.js` 暴露 `biliFishtank.cli`。
 
+DSH 通过仓库链接安装时使用仓库根已构建的 `dist/bili.mjs`，不需要安装本 workspace 的依赖：该单文件 bundle 已内联 `@fishtank/shared` 与 `qrcode`。修改 CLI 后请在提交前于仓库根运行 `npm run build:bundle`；开发调试仍使用本包的源码入口（`npm run bili --` 或 `node packages/bili-tools/bin/bili.mjs`）。
+
 ## 安装与运行
 
 要求 Node.js **>= 22.13.0**。在仓库根目录执行：
@@ -204,4 +206,4 @@ npm run bili -- follow --fid 123456789 --dry
 npm test
 ```
 
-根 `npm test` 共 **249** 个测试，全部使用 mock fetch，不访问真实 B 站。
+根 `npm test` 共 **251** 个测试，全部使用 mock fetch，不访问真实 B 站。

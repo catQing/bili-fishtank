@@ -11,6 +11,7 @@
 │   └── bili-tools/   # B 站 API CLI（bin: bili）
 ├── lib/              # DSH 插件入口（命名导出与默认导出）
 ├── test/             # 根级插件测试
+├── dist/             # 自包含 CLI bundle（dist/bili.mjs）
 ├── cordis.patch.yml  # DSH bundle 挂载声明
 ├── package.json      # npm workspaces 根配置
 └── README.md
@@ -30,6 +31,8 @@ npm install
 ## 作为 DSH 插件安装
 
 本仓库同时兼容 DeepSeek Harness（DSH）的 Host Bundle 格式：根 `package.json` 声明 `dsh.bundle.patch`，`cordis.patch.yml` 负责挂载，`lib/index.js` 同时提供命名导出 `apply` / `inject` 和默认导出 `{ name, inject, apply }`，暴露 `biliFishtank` 服务（含 `root` 与 CLI 路径）。这是一个纯 Host Bundle，没有前端 client 资源。
+
+DSH 安装使用仓库内已构建的 `dist/bili.mjs`（插件入口报告 `biliFishtank.cli` 即指向它）。该文件是 esbuild 打出的自包含单文件 bundle，已内联 `@fishtank/shared` 与 `qrcode`，因此通过仓库链接安装时不需要安装 workspace 依赖。修改 CLI 后，提交前请运行 `npm run build:bundle` 重新生成；日常开发仍使用源码 CLI（`npm run bili --`）。
 
 从仓库链接安装：在 DSH 的插件 / Bundle 安装入口粘贴：
 
@@ -57,17 +60,23 @@ dsh plugin --profile desktop add "link:D:\Qing_Code\bili-fishtank"
 npm test
 ```
 
-当前共 **249** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie。
+当前共 **251** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie；其中一个测试会把 `dist/bili.mjs` 复制到临时目录并运行 `help`，验证 bundle 不依赖 workspace 或 `node_modules`。
 
 ## 使用
 
 命令行工具的安装、命令矩阵、`--dry`/`--go` 规则、布尔 flag 语法和错误码见
 [`packages/bili-tools/README.md`](packages/bili-tools/README.md)。
 
-在仓库根目录可通过 workspace 脚本运行：
+在仓库根目录可通过 workspace 脚本运行源码 CLI：
 
 ```bash
 npm run bili -- help
+```
+
+DSH 安装后使用自包含的 `dist/bili.mjs`，也可在仓库内直接验证：
+
+```bash
+node dist/bili.mjs help
 ```
 
 ## 安全提醒

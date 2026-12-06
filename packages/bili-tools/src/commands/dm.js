@@ -1,8 +1,12 @@
-import { BiliError, hashUid, newId, newRequestId, newTraceId, toIso } from '@fishtank/shared'
+import { BiliError, EventEnvelopeSchema, hashUid, newId, newRequestId, newTraceId, toIso } from '@fishtank/shared'
 import { requestWithRequestId } from './read-utils.js'
 import { assertAllowedValue, requirePositiveId } from '../validate.js'
 
 const SESSION_TYPES = new Set([1, 2])
+// 9999-12-31T23:59:59+08:00，更大的值会超出 toIso / EventEnvelopeSchema 的可表示范围。
+const MAX_TIMESTAMP = 253402271999
+const NUMERIC_STRING = /^\d+$/
+const ZEROES = /^0+$/
 
 const badDm = (field, message) =>
   new BiliError('BAD_DM_MESSAGE', message, { details: { field } })
@@ -12,63 +16,97 @@ function normalizeTimestamp(value) {
   const seconds =
     typeof value === 'number'
       ? value
-      : text && /^\d+$/.test(text)
+      : text && NUMERIC_STRING.test(text)
         ? Number(text)
         : NaN
-  if (!Number.isSafeInteger(seconds) || seconds <= 0) {
+  if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > MAX_TIMESTAMP) {
     throw badDm('timestamp', `私信 timestamp 缺失或非法：${String(value)}`)
   }
   return seconds
 }
 
-function normalizeContent(content) {
-  if (typeof content !== 'string') {
-    return String(content ?? '').trim()
+function requireUid(value, field, { allowZero }) {
+  if (typeof value === 'number') {
+    const valid = Number.isSafeInteger(value) && (allowZero ? value >= 0 : value > 0)
+    if (valid) return String(value)
+    throw badDm(field, `私信 ${field} 缺失或非法：${String(value)}`)
   }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (NUMERIC_STRING.test(trimmed) && (allowZero || !ZEROES.test(trimmed))) {
+      return trimmed
+    }
+  }
+  throw badDm(field, `私信 ${field} 缺失或非法：${String(value)}`)
+}
+
+function normalizeSeqno(value) {
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    return trimmed === '' ? null : trimmed
+  }
+  if (typeof value === 'number' && Number.isSafeInteger(value)) {
+    return String(value)
+  }
+  return null
+}
+
+function resolveMessageKey(raw, talkerId) {
+  const rawKey = raw.msg_key
+  let msgKey = null
+  if (typeof rawKey === 'string') {
+    const trimmed = rawKey.trim()
+    if (trimmed !== '') msgKey = trimmed
+  } else if (typeof rawKey === 'number' && Number.isSafeInteger(rawKey)) {
+    msgKey = String(rawKey)
+  }
+  if (msgKey !== null) {
+    return { msgKey, dedupeKey: `bilibili:dm:${msgKey}` }
+  }
+  // 不安全数字（JSON.parse 已丢精度）或缺失时，用会话 + 序号回退，避免跨会话碰撞。
+  const seqno = normalizeSeqno(raw.msg_seqno)
+  const scopedTalker = talkerId === undefined || talkerId === null ? '' : String(talkerId).trim()
+  if (!seqno || !scopedTalker) {
+    throw badDm('msg_key', '私信 msg_key 缺失、无法安全表示且无可用 msg_seqno/talkerId')
+  }
+  return {
+    msgKey: seqno,
+    dedupeKey: `bilibili:dm:${scopedTalker}:seq:${seqno}`
+  }
+}
+
+function parseContent(content, msgType) {
+  // 非文本消息只保留事件，不解析 content，避免输出 [object Object]。
+  if (msgType !== 1 || typeof content !== 'string') return ''
   try {
     const parsed = JSON.parse(content)
-    if (parsed && typeof parsed === 'object') {
-      return String(parsed.content ?? '').trim()
+    if (parsed === null || Array.isArray(parsed)) return ''
+    if (typeof parsed === 'object') {
+      return typeof parsed.content === 'string' ? parsed.content.trim() : ''
     }
   } catch {
-    // 非 JSON 内容按原始文本处理
+    return content.trim()
   }
   return content.trim()
 }
 
-export function normalizeDmMessage(raw, { traceId } = {}) {
+export function normalizeDmMessage(raw, { traceId, talkerId } = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw badDm('message', '私信数据缺失或非法')
   }
-  const rawKey = raw.msg_key ?? raw.msg_seqno
-  const keyValid =
-    (typeof rawKey === 'string' || typeof rawKey === 'number') &&
-    (typeof rawKey !== 'number' || Number.isFinite(rawKey)) &&
-    String(rawKey).trim() !== ''
-  if (!keyValid) {
-    throw badDm('msg_key', '私信 msg_key 缺失或非法')
-  }
-  const msgKey = String(rawKey).trim()
-  const sender = raw.sender_uid
-  if (typeof sender !== 'number' || !Number.isFinite(sender) || sender < 0) {
-    throw badDm('sender_uid', `私信 sender_uid 缺失或非法：${String(sender)}`)
-  }
-  const receiver = raw.receiver_id
-  if (typeof receiver !== 'number' || !Number.isFinite(receiver) || receiver <= 0) {
-    throw badDm('receiver_id', `私信 receiver_id 缺失或非法：${String(receiver)}`)
-  }
+  const { msgKey, dedupeKey } = resolveMessageKey(raw, talkerId)
+  const senderUid = requireUid(raw.sender_uid, 'sender_uid', { allowZero: true })
+  const receiverId = requireUid(raw.receiver_id, 'receiver_id', { allowZero: false })
   const timestamp = normalizeTimestamp(raw.timestamp)
   const msgType = raw.msg_type ?? 1
-  if (!Number.isInteger(msgType)) {
+  if (!Number.isSafeInteger(msgType) || msgType <= 0) {
     throw badDm('msg_type', `私信 msg_type 非法：${String(msgType)}`)
   }
   if (typeof traceId !== 'string' || traceId.trim() === '') {
     throw badDm('traceId', '私信 traceId 缺失或非法')
   }
-  const senderUid = String(sender)
-  const receiverId = String(receiver)
   const nowSec = Math.floor(Date.now() / 1000)
-  return {
+  const event = {
     schemaVersion: 1,
     eventId: newId('evt'),
     type: 'dm.received',
@@ -77,11 +115,18 @@ export function normalizeDmMessage(raw, { traceId } = {}) {
     receivedAt: toIso(Math.max(nowSec, timestamp)),
     actor: { uid: senderUid, nameHash: hashUid(senderUid) },
     target: { kind: 'dm', oid: receiverId, type: msgType },
-    payload: { msgKey, text: normalizeContent(raw.content), msgType },
-    dedupeKey: `bilibili:dm:${msgKey}`,
+    payload: { msgKey, text: parseContent(raw.content, msgType), msgType },
+    dedupeKey,
     traceId,
     rawRef: null
   }
+  const parsed = EventEnvelopeSchema.safeParse(event)
+  if (!parsed.success) {
+    throw new BiliError('BAD_DM_MESSAGE', '私信事件不合法', {
+      details: { field: 'event', issues: parsed.error.issues }
+    })
+  }
+  return event
 }
 
 export async function listSessions({ cookie, size = 20, fetchImpl = fetch } = {}) {
@@ -138,7 +183,7 @@ export async function readMessages({ talkerId, sessionType = 1, size = 20, cooki
   let skipped = 0
   for (const raw of messages) {
     try {
-      events.push(normalizeDmMessage(raw, { traceId }))
+      events.push(normalizeDmMessage(raw, { traceId, talkerId: normalizedTalkerId }))
     } catch (error) {
       if (error?.code !== 'BAD_DM_MESSAGE') throw error
       skipped += 1

@@ -1,27 +1,218 @@
+import { BiliError } from '@fishtank/shared'
 import { parseArgs } from './cli-args.js'
-import { readCredentials, cookieHeader } from './credentials.js'
+import { CRED_PATH, readCredentials, cookieHeader, writeCredentials } from './credentials.js'
 import { authStatus } from './commands/auth.js'
+import { startQrLogin, renderQrToTerminal, pollQrLogin } from './commands/qr-login.js'
+import { readVideoComments } from './commands/comments.js'
+import { readThread } from './commands/thread.js'
+import { readDynamicComments } from './commands/dynamic-comments.js'
+import { listSessions, readMessages } from './commands/dm.js'
+import { postComment } from './commands/comment.js'
+import { postDynamic } from './commands/dynamic.js'
+import { decideLike } from './commands/like.js'
+import { dealFavorite } from './commands/fav.js'
+import { modifyFollow } from './commands/follow.js'
 
-const USAGE = '用法: bili <command> [options]\n'
+const USAGE = [
+  '用法: bili <command> [options]',
+  '',
+  '命令:',
+  '  auth [status|login]             查看登录状态，或扫码登录',
+  '  comments <bvid>                 读取视频评论 (--sort hot|time --ps --pn)',
+  '  thread                          读取楼中楼 (--oid --root --type --bvid --ps --pn)',
+  '  dynamic-comments <dynamicId>    读取动态评论 (--type --sort --ps --pn)',
+  '  dm                              --sessions | --messages --talker <id>',
+  '  comment                         发表评论 (--oid --bvid --message --root --parent --type --dry|--go)',
+  '  dynamic                         发布动态 (--text --dry|--go)',
+  '  like                            点赞 (--bvid --check --unlike --dry|--go)',
+  '  fav                             收藏 (--aid --media --del --dry|--go)',
+  '  follow                          关注 (--fid --unfollow --dry|--go)',
+  '',
+  '通用选项:',
+  '  --cookie-file <path>            凭据文件路径',
+  '  --json                          以 JSON 输出（默认即 JSON）',
+  ''
+].join('\n')
+
+const COMMANDS = new Set([
+  'auth',
+  'comments',
+  'thread',
+  'dynamic-comments',
+  'dm',
+  'comment',
+  'dynamic',
+  'like',
+  'fav',
+  'follow'
+])
+
+const outputJson = (io, value) => io.stdout.write(JSON.stringify(value) + '\n')
+
+function usageError(io, message) {
+  io.stderr.write(`用法错误: ${message}\n${USAGE}`)
+  return 2
+}
+
+// 命令行传进来的数字参数是字符串；未提供时保持 undefined 以使用命令默认值。
+function integerFlag(value) {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value.trim() === '') return NaN
+  return Number(value)
+}
+
+async function runLogin(flags, io) {
+  const { url, qrcodeKey } = await startQrLogin()
+  await renderQrToTerminal(url, io.stdout)
+  const result = await pollQrLogin({ qrcodeKey })
+  if (!result.done) {
+    if (result.reason === 'no-cookies') {
+      throw new BiliError('QR_NO_COOKIES', '扫码成功但没有返回登录凭据')
+    }
+    if (result.reason === 'expired') {
+      throw new BiliError('QR_EXPIRED', '二维码已失效，请重新登录')
+    }
+    if (result.reason === 'timeout') {
+      throw new BiliError('QR_TIMEOUT', '等待扫码超时，请重新登录')
+    }
+  }
+  const cookies = result.cookies
+  const cookieFile = flags['cookie-file'] ?? CRED_PATH
+  writeCredentials({
+    sessdata: cookies.SESSDATA,
+    bili_jct: cookies.bili_jct,
+    buvid3: cookies.buvid3,
+    dede_user_id: cookies.DedeUserID
+  }, cookieFile)
+  outputJson(io, {
+    ok: true,
+    code: 0,
+    message: '登录成功',
+    data: { mid: cookies.DedeUserID ?? null }
+  })
+  return 0
+}
 
 export async function runCli(argv, io = { stdout: process.stdout, stderr: process.stderr }) {
-  const { command, flags } = parseArgs(argv)
-  if (command === 'help' || command === '--help' || !command) {
+  const { command, flags, positional } = parseArgs(argv)
+  if (!command || command === 'help' || command === '--help') {
     io.stdout.write(USAGE)
     return 0
   }
-  if (command !== 'auth') {
-    io.stderr.write(`未知命令: ${command}\n`)
+  if (!COMMANDS.has(command)) {
+    io.stderr.write(`未知命令: ${command}\n${USAGE}`)
     return 2
   }
   const cookieFile = flags['cookie-file']
-  if (cookieFile !== undefined && typeof cookieFile !== 'string') {
-    io.stderr.write(`用法错误: --cookie-file 需要一个文件路径\n${USAGE}`)
-    return 2
+  if (cookieFile !== undefined && (typeof cookieFile !== 'string' || cookieFile.trim() === '')) {
+    return usageError(io, '--cookie-file 需要一个文件路径')
   }
-  const cred = cookieFile ? readCredentials(cookieFile) : readCredentials()
-  const cookie = cookieHeader(cred)
-  const result = await authStatus({ cookie })
-  io.stdout.write(JSON.stringify(result) + '\n')
-  return 0
+  if (command === 'auth' && (flags.login === true || positional[0] === 'login')) {
+    return runLogin(flags, io)
+  }
+  if (command === 'dm' && !flags.sessions && !flags.messages) {
+    return usageError(io, 'dm 需要 --sessions 或 --messages --talker <id>')
+  }
+  const cookie = cookieHeader(readCredentials(cookieFile))
+
+  if (command === 'auth') {
+    outputJson(io, await authStatus({ cookie }))
+    return 0
+  }
+  if (command === 'comments') {
+    outputJson(io, await readVideoComments({
+      bvid: positional[0],
+      sort: flags.sort,
+      ps: integerFlag(flags.ps),
+      pn: integerFlag(flags.pn),
+      cookie
+    }))
+    return 0
+  }
+  if (command === 'thread') {
+    outputJson(io, await readThread({
+      oid: flags.oid,
+      root: flags.root,
+      type: integerFlag(flags.type),
+      bvid: flags.bvid,
+      ps: integerFlag(flags.ps),
+      pn: integerFlag(flags.pn),
+      cookie
+    }))
+    return 0
+  }
+  if (command === 'dynamic-comments') {
+    outputJson(io, await readDynamicComments({
+      dynamicId: positional[0],
+      type: integerFlag(flags.type),
+      sort: flags.sort,
+      ps: integerFlag(flags.ps),
+      pn: integerFlag(flags.pn),
+      cookie
+    }))
+    return 0
+  }
+  if (command === 'dm') {
+    if (flags.sessions) {
+      outputJson(io, await listSessions({ cookie }))
+    } else {
+      outputJson(io, await readMessages({ talkerId: flags.talker, cookie }))
+    }
+    return 0
+  }
+  if (command === 'comment') {
+    outputJson(io, await postComment({
+      oid: flags.oid,
+      bvid: flags.bvid,
+      message: flags.message,
+      root: flags.root,
+      parent: flags.parent,
+      type: integerFlag(flags.type),
+      dry: flags.dry,
+      go: flags.go,
+      cookie
+    }))
+    return 0
+  }
+  if (command === 'dynamic') {
+    outputJson(io, await postDynamic({
+      text: flags.text,
+      dry: flags.dry,
+      go: flags.go,
+      cookie
+    }))
+    return 0
+  }
+  if (command === 'like') {
+    outputJson(io, await decideLike({
+      bvid: flags.bvid,
+      check: flags.check,
+      dry: flags.dry,
+      go: flags.go,
+      like: !flags.unlike,
+      cookie
+    }))
+    return 0
+  }
+  if (command === 'fav') {
+    outputJson(io, await dealFavorite({
+      aid: flags.aid,
+      mediaId: flags.media,
+      add: !flags.del,
+      dry: flags.dry,
+      go: flags.go,
+      cookie
+    }))
+    return 0
+  }
+  if (command === 'follow') {
+    outputJson(io, await modifyFollow({
+      fid: flags.fid,
+      follow: !flags.unfollow,
+      dry: flags.dry,
+      go: flags.go,
+      cookie
+    }))
+    return 0
+  }
 }

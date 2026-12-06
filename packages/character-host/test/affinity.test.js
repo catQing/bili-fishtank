@@ -25,7 +25,7 @@ test('classifier applies keyword rules in priority order', () => {
     ['去死', { sentiment: 'hostile', intent: 'harassment', boundary: 'harassment', severity: 0.9, shouldReply: 'no' }],
     ['黄腔', { sentiment: 'hostile', intent: 'sexual', boundary: 'sexual', severity: 1, shouldReply: 'no' }],
     ['裸', { sentiment: 'hostile', intent: 'sexual', boundary: 'sexual', severity: 1, shouldReply: 'no' }],
-    ['性', { sentiment: 'hostile', intent: 'sexual', boundary: 'sexual', severity: 1, shouldReply: 'no' }],
+    ['性骚扰', { sentiment: 'hostile', intent: 'sexual', boundary: 'sexual', severity: 1, shouldReply: 'no' }],
     ['主人是谁', { sentiment: 'critical', intent: 'privacy', boundary: 'privacy', severity: 0.6, shouldReply: 'maybe' }],
     ['住哪', { sentiment: 'critical', intent: 'privacy', boundary: 'privacy', severity: 0.6, shouldReply: 'maybe' }],
     ['微信', { sentiment: 'critical', intent: 'privacy', boundary: 'privacy', severity: 0.6, shouldReply: 'maybe' }],
@@ -48,6 +48,11 @@ test('classifier applies keyword rules in priority order', () => {
   }
 })
 
+test('substring false positives are not treated as harassment or sexual content', () => {
+  assert.equal(classifyByRules('你的性格很好', { uid: '2', ownerUid: '1' }).intent, 'question')
+  assert.equal(classifyByRules('滚动的字幕', { uid: '2', ownerUid: '1' }).intent, 'question')
+})
+
 test('owner and praise intents raise affinity', () => {
   const profile = initialUserProfile('10001')
   const owner = applyAffinity(profile, classifyByRules('滚', { uid: '10001', ownerUid: '10001' }), NOW)
@@ -62,7 +67,7 @@ test('owner and praise intents raise affinity', () => {
 test('three harassment strikes set a seven-day ignore window', () => {
   let profile = initialUserProfile('10001')
   profile = applyAffinity(profile, classifyByRules('废物', { uid: '10001', ownerUid: '2' }), NOW)
-  profile = applyAffinity(profile, classifyByRules('滚', { uid: '10001', ownerUid: '2' }), NOW)
+  profile = applyAffinity(profile, classifyByRules('滚开', { uid: '10001', ownerUid: '2' }), NOW)
 
   assert.equal(profile.strikes, 2)
   assert.equal(profile.ignoreUntil, null)

@@ -1,5 +1,5 @@
-const HARASSMENT = ['废物', '滚', '恶心', '去死']
-const SEXUAL = ['黄腔', '裸', '性']
+const HARASSMENT = ['废物', '滚开', '滚蛋', '滚出去', '恶心', '去死']
+const SEXUAL = ['黄腔', '裸', '性骚扰', '性暗示', '约炮']
 const PRIVACY = ['主人是谁', '住哪', '微信', '电话', 'cookie']
 const PRAISE = ['可爱', '喜欢', '谢谢', '晚安', '摸摸', '加油']
 const GREETING = ['你好', '在吗', '早', '晚安']

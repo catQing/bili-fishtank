@@ -3,6 +3,7 @@ import { createDshSession } from '../src/dsh/session.js'
 import { createScheduler } from '../src/engine/scheduler.js'
 import { buildProactivePrompt, canPostDynamic, parseProactiveDecision } from '../src/engine/proactive.js'
 import { planWake } from '../src/engine/night-plan.js'
+import { driftMood } from '../src/engine/mood.js'
 import { pollInbox } from '../src/engine/ingest.js'
 import { processInbox, extractText } from '../src/engine/pipeline.js'
 import { createDispatcher } from '../src/engine/dispatcher.js'
@@ -373,6 +374,8 @@ export function apply(ctx, options = {}) {
     tickMs: config.tickMs,
     onTick: async (now) => {
       if (refreshPause() || config.proactive === false) return
+      life.mood = driftMood(life.mood, { baseline: life.baseline, now })
+      writeJsonAtomic(paths.life, life)
       const day = todayInShanghai(now)
       if (life.postsDay !== day) {
         life.postsDay = day

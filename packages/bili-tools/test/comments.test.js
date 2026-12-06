@@ -198,7 +198,7 @@ test('readVideoComments rejects invalid bvid before fetching', async () => {
 })
 
 test('readVideoComments rejects invalid sort, ps and pn before fetching', async () => {
-  const cases = [{ sort: 'new' }, { ps: 0 }, { ps: 51 }, { ps: 1.5 }, { pn: 0 }, { pn: 1.5 }]
+  const cases = [{ sort: 'new' }, { ps: 0 }, { ps: 21 }, { ps: 1.5 }, { pn: 0 }, { pn: 1.5 }]
   for (const overrides of cases) {
     let calls = 0
     const fetchImpl = async () => {

@@ -39,7 +39,24 @@ export async function requestJson({
   if (response.status === 412 || response.status === 429) {
     throw new BiliError('RISK_CONTROL', `HTTP ${response.status}`, { retryable: true })
   }
-  const text = await response.text()
+  let text
+  try {
+    text = await response.text()
+  } catch (error) {
+    throw new BiliError('NETWORK', '读取响应失败', { retryable: true, cause: error })
+  }
+  if (!response.ok) {
+    let payload = null
+    try {
+      payload = JSON.parse(text)
+    } catch {
+      payload = null
+    }
+    throw new BiliError('HTTP_ERROR', `HTTP ${response.status}`, {
+      retryable: response.status >= 500,
+      details: { status: response.status, payload }
+    })
+  }
   let payload
   try {
     payload = JSON.parse(text)

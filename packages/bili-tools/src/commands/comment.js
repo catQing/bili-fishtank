@@ -1,30 +1,12 @@
-import { BiliError, newRequestId, signWbi } from '@fishtank/shared'
+import { BiliError, newRequestId } from '@fishtank/shared'
+import { requestJson } from '../http-client.js'
 import { requestWithRequestId } from './read-utils.js'
+import { assertWriteMode, requireCsrf, requestWrite } from './write-utils.js'
 import { assertAllowedValue, assertBvid, requirePositiveId } from '../validate.js'
 
 const COMMENT_TYPES = new Set([1, 11, 17])
 const MAX_MESSAGE_LENGTH = 1000
 const HOME_REFERER = 'https://www.bilibili.com/'
-
-function assertMode({ dry, go }) {
-  if (Boolean(dry) === Boolean(go)) {
-    throw new BiliError('BAD_ARGUMENTS', 'dry 与 go 必须且只能指定一个', { details: { field: 'dry' } })
-  }
-}
-
-function requireCsrf(cookie) {
-  if (typeof cookie === 'string') {
-    for (const part of cookie.split(';')) {
-      const separator = part.indexOf('=')
-      if (separator <= 0) continue
-      if (part.slice(0, separator).trim() === 'bili_jct') {
-        const value = part.slice(separator + 1).trim()
-        if (value) return value
-      }
-    }
-  }
-  throw new BiliError('BAD_CREDENTIALS', '凭据缺少 bili_jct')
-}
 
 function normalizeCommentInput({ oid, bvid, message, root, parent, type }) {
   const normalizedOid = requirePositiveId(oid, 'oid')
@@ -44,6 +26,19 @@ function normalizeCommentInput({ oid, bvid, message, root, parent, type }) {
   return normalized
 }
 
+// 回执 ID 优先字符串字段；数字必须是安全整数，避免已舍入的 19 位 ID 被当成有效回执。
+function receiptId(data, primaryKey, fallbackKey) {
+  const raw = [data?.[primaryKey], data?.[fallbackKey]].find(
+    (value) => value !== undefined && value !== null && String(value).trim() !== ''
+  )
+  if (raw === undefined) return null
+  try {
+    return requirePositiveId(raw, primaryKey)
+  } catch {
+    return null
+  }
+}
+
 export async function postComment({
   oid,
   bvid,
@@ -56,9 +51,17 @@ export async function postComment({
   cookie,
   fetchImpl = fetch
 } = {}) {
-  assertMode({ dry, go })
-  const normalized = normalizeCommentInput({ oid, bvid, message, root, parent, type })
-  const csrf = requireCsrf(cookie)
+  const requestId = newRequestId()
+  let normalized
+  let csrf
+  try {
+    assertWriteMode(dry, go)
+    normalized = normalizeCommentInput({ oid, bvid, message, root, parent, type })
+    csrf = requireCsrf(cookie)
+  } catch (error) {
+    if (error && typeof error === 'object' && !error.requestId) error.requestId = requestId
+    throw error
+  }
   const body = {
     type: String(type),
     oid: normalized.oid,
@@ -69,7 +72,6 @@ export async function postComment({
   if (normalized.root !== undefined) body.root = normalized.root
   if (normalized.parent !== undefined) body.parent = normalized.parent
 
-  const requestId = newRequestId()
   if (dry) {
     return {
       ok: true,
@@ -80,6 +82,7 @@ export async function postComment({
     }
   }
 
+  // reply/add 的文档不要求 WBI 签名；nav 仅用于确认登录状态。
   const nav = await requestWithRequestId({
     url: 'https://api.bilibili.com/x/web-interface/nav',
     cookie,
@@ -91,16 +94,14 @@ export async function postComment({
     throw error
   }
 
-  const signed = signWbi(body, nav.data.wbi_img)
-  const payload = await requestWithRequestId({
+  const payload = await requestWrite(requestJson({
     url: 'https://api.bilibili.com/x/v2/reply/add',
     method: 'POST',
-    params: { w_rid: signed.w_rid, wts: signed.wts },
     form: body,
     cookie,
     referer: bvid ? `https://www.bilibili.com/video/${bvid}/` : HOME_REFERER,
     fetchImpl
-  }, requestId)
+  }), requestId)
 
   if (payload?.code !== 0) {
     const error = new BiliError('COMMENT_FAILED', `评论发送失败：${payload?.code ?? 'null'} ${payload?.message ?? ''}`, {
@@ -110,11 +111,11 @@ export async function postComment({
     throw error
   }
 
-  const rpid = payload?.data?.rpid
-  if (rpid === undefined || rpid === null || rpid === '') {
-    const error = new BiliError('UNCONFIRMED', '评论发送返回成功但缺少 rpid')
+  const rpid = receiptId(payload?.data, 'rpid_str', 'rpid')
+  if (rpid === null) {
+    const error = new BiliError('UNCONFIRMED', '评论发送返回成功但回执 rpid 缺失或非法')
     error.requestId = requestId
     throw error
   }
-  return { ok: true, code: 0, message: 'OK', requestId, data: { rpid: String(rpid) } }
+  return { ok: true, code: 0, message: 'OK', requestId, data: { rpid } }
 }

@@ -2,6 +2,8 @@
 
 B 站 API 命令行工具（插件 A）。提供扫码登录、账号状态查询，评论/楼中楼/动态评论/私信读取，以及评论、动态、点赞、收藏、关注等写操作。成功结果以 JSON 输出到 stdout，运行时错误以 JSON 输出到 stderr。
 
+本包是 `bili-fishtank` DSH 插件的 CLI 层，插件根提供 `lib/index.js` 暴露 `biliFishtank.cli`。
+
 ## 安装与运行
 
 要求 Node.js **>= 22.13.0**。在仓库根目录执行：

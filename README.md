@@ -24,13 +24,31 @@
 npm install
 ```
 
+## 作为 DSH 插件安装
+
+本仓库同时兼容 DeepSeek Harness（DSH）插件格式：根 `package.json` 声明了 `dsh.bundle.patch` 与 `dsh.client`，`cordis.patch.yml` 负责挂载，插件入口 `lib/index.js` 提供 `biliFishtank` 服务（含 CLI 路径）。
+
+从仓库链接安装：
+
+```bash
+dsh plugin --profile desktop add https://github.com/catQing/bili-fishtank
+```
+
+本地开发时可直接 link 源码目录：
+
+```bash
+dsh plugin --profile desktop add "link:D:\Qing_Code\bili-fishtank"
+```
+
+> 仓库是 private，DSH 克隆安装时需要本机已配置可访问该仓库的 GitHub 凭据。
+
 ## 测试
 
 ```bash
 npm test
 ```
 
-当前共 **240** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie。
+当前共 **247** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie。
 
 ## 使用
 

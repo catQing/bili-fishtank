@@ -1,0 +1,6 @@
+# bili-fishtank —— DSH bundle patch
+# 安装：dsh plugin --profile desktop add https://github.com/catQing/bili-fishtank
+# name 必须与安装后的包名一致
+- insert:
+    - id: bili-fishtank
+      name: bili-fishtank

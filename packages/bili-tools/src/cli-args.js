@@ -1,6 +1,6 @@
 import { BiliError } from '@fishtank/shared'
 
-// 布尔 flag 可消费后面的字面量 true/false；其余后随 token 报错，避免歧义。
+// 纯开关不消费后随 token；可带值开关只消费后随的 true/false。
 export const BOOLEAN_FLAGS = new Set([
   'json',
   'dry',
@@ -14,6 +14,8 @@ export const BOOLEAN_FLAGS = new Set([
   'login',
   'help'
 ])
+
+export const VALUE_BOOLEAN_FLAGS = new Set(['unlike', 'del', 'unfollow', 'login'])
 
 export function parseArgs(argv) {
   const [command, ...rest] = argv
@@ -44,6 +46,10 @@ export function parseArgs(argv) {
       continue
     }
     if (BOOLEAN_FLAGS.has(body)) {
+      if (!VALUE_BOOLEAN_FLAGS.has(body)) {
+        flags[body] = true
+        continue
+      }
       const next = rest[i + 1]
       if (next === 'true' || next === 'false') {
         flags[body] = next === 'true'

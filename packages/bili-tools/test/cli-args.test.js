@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BOOLEAN_FLAGS, parseArgs } from '../src/cli-args.js'
+import { BOOLEAN_FLAGS, VALUE_BOOLEAN_FLAGS, parseArgs } from '../src/cli-args.js'
 
 test('parses command, flags, and positional args', () => {
   const parsed = parseArgs(['comments', 'BV1xx411c7mD', '--sort', 'hot', '--ps', '30', '--json'])
@@ -22,8 +22,18 @@ test('declares the CLI boolean flags', () => {
   )
 })
 
-test('boolean flags consume a literal true/false following token', () => {
-  for (const flag of BOOLEAN_FLAGS) {
+test('declares which boolean flags accept a spaced value', () => {
+  assert.deepEqual(
+    [...VALUE_BOOLEAN_FLAGS].sort(),
+    ['del', 'login', 'unfollow', 'unlike']
+  )
+  for (const flag of VALUE_BOOLEAN_FLAGS) {
+    assert.ok(BOOLEAN_FLAGS.has(flag))
+  }
+})
+
+test('value-bearing boolean flags consume a literal true/false', () => {
+  for (const flag of VALUE_BOOLEAN_FLAGS) {
     const truthy = parseArgs(['comments', `--${flag}`, 'true', 'BV1xx411c7mD'])
     assert.equal(truthy.flags[flag], true)
     assert.deepEqual(truthy.positional, ['BV1xx411c7mD'])
@@ -38,8 +48,29 @@ test('boolean flags consume a literal true/false following token', () => {
   }
 })
 
-test('boolean flags reject other following tokens with BAD_ARGUMENTS', () => {
+test('pure boolean flags never consume a following positional', () => {
   for (const flag of BOOLEAN_FLAGS) {
+    if (VALUE_BOOLEAN_FLAGS.has(flag)) continue
+    const parsed = parseArgs(['comments', `--${flag}`, 'BV1xx411c7mD'])
+    assert.equal(parsed.flags[flag], true)
+    assert.deepEqual(parsed.positional, ['BV1xx411c7mD'])
+  }
+
+  const enabled = parseArgs(['comments', '--json', 'BV1xx411c7mD'])
+  assert.equal(enabled.flags.json, true)
+  assert.deepEqual(enabled.positional, ['BV1xx411c7mD'])
+
+  const disabled = parseArgs(['comments', '--json=false', 'BV1xx411c7mD'])
+  assert.equal(disabled.flags.json, false)
+  assert.deepEqual(disabled.positional, ['BV1xx411c7mD'])
+
+  const dry = parseArgs(['comments', '--dry', 'false'])
+  assert.equal(dry.flags.dry, true)
+  assert.deepEqual(dry.positional, ['false'])
+})
+
+test('value-bearing boolean flags reject other following tokens', () => {
+  for (const flag of VALUE_BOOLEAN_FLAGS) {
     for (const value of ['1', 'yes', 'TRUE', 'BV1xx411c7mD']) {
       assert.throws(
         () => parseArgs(['comments', `--${flag}`, value]),
@@ -57,7 +88,7 @@ test('treats a trailing boolean flag as true', () => {
 })
 
 test('supports --key=value alongside positional args', () => {
-  const parsed = parseArgs(['comments', '--sort=hot', '--ps=30', '--json=true', 'BV1xx411c7mD'])
+  const parsed = parseArgs(['comments', '--sort=hot', '--ps=30', '--json', 'BV1xx411c7mD'])
   assert.equal(parsed.flags.sort, 'hot')
   assert.equal(parsed.flags.ps, '30')
   assert.equal(parsed.flags.json, true)
@@ -98,7 +129,7 @@ test('keeps positional args after a flag/value pair', () => {
 })
 
 test('a value flag followed by another flag stays true', () => {
-  const parsed = parseArgs(['comments', 'BV1xx411c7mD', '--sort', '--json'])
+  const parsed = parseArgs(['comments', '--sort', '--json', 'BV1xx411c7mD'])
   assert.equal(parsed.flags.sort, true)
   assert.equal(parsed.flags.json, true)
   assert.deepEqual(parsed.positional, ['BV1xx411c7mD'])

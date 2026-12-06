@@ -559,7 +559,7 @@ test('runCli rejects non-numeric pagination before fetching', async (t) => {
   assert.equal(calls.length, 0)
 })
 
-test('runCli dispatches when --json=true precedes the bvid positional', async (t) => {
+test('runCli dispatches when --json precedes the bvid positional', async (t) => {
   const file = writeTempCredentials(t)
   const calls = mockFetch(t, (url) => {
     if (url.includes('/x/web-interface/view')) {
@@ -572,7 +572,7 @@ test('runCli dispatches when --json=true precedes the bvid positional', async (t
   })
 
   const out = captureIo()
-  const code = await runCli(['comments', '--json=true', BVID, '--cookie-file', file], out.io)
+  const code = await runCli(['comments', '--json', BVID, '--cookie-file', file], out.io)
   assert.equal(code, 0)
   const payload = JSON.parse(out.stdout)
   assert.equal(payload.ok, true)

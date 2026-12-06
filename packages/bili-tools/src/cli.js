@@ -5,6 +5,7 @@ import { authStatus } from './commands/auth.js'
 import { startQrLogin, renderQrToTerminal, pollQrLogin } from './commands/qr-login.js'
 import { readVideoComments } from './commands/comments.js'
 import { readPopular } from './commands/popular.js'
+import { watchVideo } from './commands/watch.js'
 import { readThread } from './commands/thread.js'
 import { readDynamicComments } from './commands/dynamic-comments.js'
 import { listSessions, readMessages } from './commands/dm.js'
@@ -22,6 +23,8 @@ const USAGE = [
   '  auth [status|login]             查看登录状态，或扫码登录',
   '  comments <bvid>                 读取视频评论 (--sort hot|time --ps 1-20 --pn)',
   '  popular                         读取热门视频 (--ps --pn)',
+  '  watch <bvid>                    看视频：元数据 + 字幕 + 热评 + 可选画面理解',
+  '                                  (--max-chars --comments --lang --visual --no-visual --frames)',
   '  thread                          读取楼中楼 (--oid --root --type --bvid --ps --pn)',
   '  dynamic-comments <dynamicId>    读取动态评论 (--type --sort --ps 1-20 --pn)',
   '  dm                              --sessions | --messages --talker <id>',
@@ -44,6 +47,7 @@ const COMMANDS = new Set([
   'auth',
   'comments',
   'popular',
+  'watch',
   'thread',
   'dynamic-comments',
   'dm',
@@ -77,6 +81,9 @@ function usageError(io, message) {
 function requiredError(command, flags, positional) {
   if (command === 'comments' && !hasValue(positional[0])) {
     return 'comments 需要 <bvid>'
+  }
+  if (command === 'watch' && !hasValue(positional[0])) {
+    return 'watch 需要 <bvid>'
   }
   if (command === 'dynamic-comments' && !hasValue(positional[0])) {
     return 'dynamic-comments 需要 <dynamicId>'
@@ -195,6 +202,19 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
       ps: integerFlag(flags.ps),
       pn: integerFlag(flags.pn),
       cookie
+    }))
+    return 0
+  }
+  if (command === 'watch') {
+    outputJson(io, await watchVideo({
+      bvid: positional[0],
+      cookie,
+      maxChars: integerFlag(flags['max-chars']),
+      commentLimit: integerFlag(flags.comments),
+      lang: flags.lang,
+      visual: flags.visual === true || flags.visual === 'true',
+      frames: integerFlag(flags.frames),
+      ffmpeg: typeof flags.ffmpeg === 'string' ? flags.ffmpeg : undefined
     }))
     return 0
   }

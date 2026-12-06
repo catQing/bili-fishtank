@@ -10,7 +10,8 @@ export function buildSharePrompt({ identity, video, mood = {}, relationship = ''
       bvid: video.bvid,
       title: video.title,
       category: video.category,
-      desc: video.desc
+      desc: video.desc,
+      summary: video.summary ? String(video.summary).slice(0, 2000) : undefined
     })}`,
     `[当前心情]\n${typeof mood === 'string' ? mood : JSON.stringify(mood)}`,
     relationship ? `[当前关系]\n${relationship}` : '',

@@ -365,6 +365,7 @@ test('split comment uses the UID session with a public scene and JSON contract',
       return { prompt: async (value) => { prompt = value; return '{"action":"reply","text":"谢谢，你也可爱","reason":"友好"}' } }
     },
     mode: 'split',
+    videoContext: { bvid: 'BV1Mr1ezGEva', summary: '视频讲了深海和鲸鱼。' },
     dispatcher: {
       sendComment: async (input) => { sent.push(input); return { ok: true, data: { rpid: '1' } } }
     },
@@ -377,6 +378,7 @@ test('split comment uses the UID session with a public scene and JSON contract',
   assert.equal(seenUid, '10001')
   assert.equal(sent.length, 1)
   assert.equal(sent[0].message, '谢谢，你也可爱')
+  assert.match(prompt, /\[正在看的视频\]\n视频讲了深海和鲸鱼。/)
   assert.match(prompt, /\[场景\]\n这是公开评论，很多人能看到；不要提及私信内容。/)
   assert.doesNotMatch(prompt, /\[身份\]/)
   assert.doesNotMatch(prompt, /\[最近对话\]/)

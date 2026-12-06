@@ -55,6 +55,7 @@ export async function processInbox({
   session,
   sessionFor = null,
   mode = 'legacy',
+  videoContext = null,
   dispatcher,
   config,
   now = Date.now(),
@@ -191,6 +192,11 @@ export async function processInbox({
     const scene = split
       ? (isDm ? '这是私信，只有你和 TA 能看到。' : '这是公开评论，很多人能看到；不要提及私信内容。')
       : ''
+    const videoSummary = split && !isDm
+      && videoContext?.bvid
+      && String(videoContext.bvid) === String(event.target?.bvid)
+      ? String(videoContext.summary ?? '').slice(0, 1800)
+      : ''
     const prompt = composeReplyPrompt({
       identity: config.identity,
       state: stateLine(state.life),
@@ -202,6 +208,7 @@ export async function processInbox({
         .map((meme) => `「${meme.term}」：${meme.meaning}`),
       recent,
       scene,
+      video: videoSummary,
       message: event.payload?.text ?? '',
       omitIdentity: split,
       omitStyle: split,

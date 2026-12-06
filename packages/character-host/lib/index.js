@@ -66,6 +66,20 @@ function todayInShanghai(now) {
   return SHANGHAI_DAY.format(new Date(now))
 }
 
+function buildWatchSummary(video, watched) {
+  const parts = []
+  if (video.desc) parts.push(`简介：${video.desc}`)
+  if (watched?.subtitle?.available && watched.subtitle.text) {
+    parts.push(`字幕节选：${String(watched.subtitle.text).slice(0, 1600)}`)
+  }
+  if (watched?.visual?.available && watched.visual.description) {
+    parts.push(`画面：${String(watched.visual.description).slice(0, 600)}`)
+  }
+  const comments = (watched?.comments ?? []).slice(0, 3).map((row) => row.text).filter(Boolean)
+  if (comments.length > 0) parts.push(`热评：${comments.join(' / ').slice(0, 500)}`)
+  return parts.join('\n').slice(0, 2800)
+}
+
 export const inject = ['sessionController', 'webServer', 'llm']
 
 export function apply(ctx, options = {}) {
@@ -634,16 +648,42 @@ export function apply(ctx, options = {}) {
         random: Math.random
       })
       if (video) {
-        life.lastWatched = { ...video, watchedAt: now }
+        let watched = null
+        try {
+          const result = await runBili(['watch', video.bvid, '--max-chars', '4000', '--comments', '3', '--visual', '--frames', '6'])
+          if (result?.ok && result.data) watched = result.data
+          else logger('[character-host] watch 失败', { bvid: video.bvid, code: result?.code, message: result?.message })
+        } catch (error) {
+          logger(`[character-host] watch 失败: ${error?.message ?? error}`)
+        }
+        const summary = watched ? buildWatchSummary(video, watched) : ''
+        life.lastWatched = {
+          ...video,
+          summary,
+          transcript: watched?.subtitle?.text ?? '',
+          visual: watched?.visual?.description ?? '',
+          topComments: watched?.comments ?? [],
+          watchedAt: now
+        }
         life.watchedHistory = [...(life.watchedHistory ?? []), video.bvid].slice(-30)
         life.watchedLog = [...(life.watchedLog ?? []), {
           bvid: video.bvid,
           title: video.title,
           category: video.category,
           desc: video.desc,
+          summary: summary.slice(0, 500),
           watchedAt: now
         }].slice(-50)
-        logger('[character-host] picked video', { bvid: video.bvid, title: video.title, category: video.category, interests: life.interests })
+        logger('[character-host] picked video', {
+          bvid: video.bvid,
+          title: video.title,
+          category: video.category,
+          interests: life.interests,
+          subtitleChars: watched?.subtitle?.chars ?? 0,
+          visualProvider: watched?.visual?.provider ?? null,
+          visualModel: watched?.visual?.model ?? null,
+          visualAvailable: watched?.visual?.available === true
+        })
         try {
           const comments = await runBili(['comments', video.bvid, '--sort', 'hot', '--ps', '20', '--pn', '1'])
           let observed = 0
@@ -993,6 +1033,7 @@ export function apply(ctx, options = {}) {
         session: legacySession,
         sessionFor: sessionMode === 'split' ? sessionFor : null,
         mode: sessionMode,
+        videoContext: life.lastWatched,
         dispatcher,
         config,
         memories,
@@ -1050,7 +1091,7 @@ export function apply(ctx, options = {}) {
         identity: config.identity,
         kind: watched ? '观后感' : 'daily',
         moment: watched
-          ? `刚看了《${watched.title}》${watched.desc ? `：${watched.desc}` : ''}`
+          ? `刚看了《${watched.title}》${watched.desc ? `：${watched.desc}` : ''}${watched.summary ? `\n${String(watched.summary).slice(0, 1800)}` : ''}`
           : '夜里醒了一下',
         state: describeMood(life.mood, life.moodCause),
         memories: memories

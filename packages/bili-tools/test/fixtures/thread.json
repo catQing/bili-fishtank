@@ -1,0 +1,13 @@
+{
+  "replies": [
+    {
+      "rpid": 2,
+      "mid": 10002,
+      "root": 1,
+      "parent": 1,
+      "ctime": 1796467200,
+      "like": 1,
+      "content": { "message": "回复" }
+    }
+  ]
+}

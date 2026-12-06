@@ -74,7 +74,9 @@ export function apply(ctx, options = {}) {
   }
 
   const config = { ...DEFAULT_CONFIG, ...(options.config ?? readConfig()) }
+  const personaPath = options.personaFile ?? paths.persona
   const persona = loadPersona({
+    file: personaPath,
     fallback: config.identity && config.identity !== DEFAULT_CONFIG.identity ? config.identity : ''
   })
   config.identity = persona
@@ -235,7 +237,7 @@ export function apply(ctx, options = {}) {
           sessionId: session.sessionId,
           version: currentVersion,
           configPath: paths.config,
-          personaPath: paths.persona,
+          personaPath,
           logPath: paths.log,
           logEnabled: allLog.enabled
         }

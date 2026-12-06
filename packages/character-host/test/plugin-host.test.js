@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { apply } from '../lib/index.js'
 
 test('plugin reports a missing session controller instead of throwing', () => {
@@ -25,6 +28,7 @@ test('plugin wires schedulers, settings API, and cleanup', () => {
     provide: (key, value) => { provided[key] = value },
     effect: (factory) => disposers.push(factory())
   }, {
+    personaFile: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fishtank-plugin-')), 'persona.md'),
     config: {
       sessionId: 'her',
       ownerUid: '9',

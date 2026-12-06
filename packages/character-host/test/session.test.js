@@ -40,6 +40,23 @@ test('DSH adapter prompts the single character session', async () => {
   assert.equal(seenSignal, signal)
 })
 
+test('DSH adapter retries with an options.signal shape', async () => {
+  const calls = []
+  const controller = {
+    async prompt(input, signal) {
+      calls.push({ input, signal })
+      if (calls.length === 1) throw new TypeError("Cannot read properties of undefined (reading 'throwIfAborted')")
+      return { ok: true }
+    }
+  }
+  const session = createDshSession({ controller, sessionId: 'her' })
+  const result = await session.prompt('hello', AbortSignal.timeout(1000))
+  assert.equal(result.ok, true)
+  assert.equal(calls.length, 2)
+  assert.equal(typeof calls[0].signal.throwIfAborted, 'function')
+  assert.equal(typeof calls[1].signal.signal.throwIfAborted, 'function')
+})
+
 test('DSH adapter creates a missing session once and retries with the returned id', async () => {
   let attempts = 0
   let creates = 0

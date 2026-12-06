@@ -26,9 +26,15 @@ npm install
 
 ## 作为 DSH 插件安装
 
-本仓库同时兼容 DeepSeek Harness（DSH）插件格式：根 `package.json` 声明了 `dsh.bundle.patch` 与 `dsh.client`，`cordis.patch.yml` 负责挂载，插件入口 `lib/index.js` 提供 `biliFishtank` 服务（含 CLI 路径）。
+本仓库同时兼容 DeepSeek Harness（DSH）的 Host Bundle 格式：根 `package.json` 声明 `dsh.bundle.patch`，`cordis.patch.yml` 负责挂载，`lib/index.js` 以命名导出 `apply` / `inject` 提供 `biliFishtank` 服务（含 CLI 路径）。这是一个纯 Host Bundle，没有前端 client 资源。
 
-从仓库链接安装：
+从仓库链接安装：在 DSH 的插件 / Bundle 安装入口粘贴：
+
+```text
+https://github.com/catQing/bili-fishtank
+```
+
+或使用 DSH CLI：
 
 ```bash
 dsh plugin --profile desktop add https://github.com/catQing/bili-fishtank

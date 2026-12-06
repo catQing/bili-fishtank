@@ -12,11 +12,10 @@ function readPackage() {
   return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 }
 
-test('root package.json declares the DSH plugin entry points', () => {
+test('root package.json declares the DSH host bundle entry points', () => {
   const pkg = readPackage()
   assert.equal(pkg.main, 'lib/index.js')
   assert.equal(pkg.dsh?.bundle?.patch, './cordis.patch.yml')
-  assert.equal(pkg.dsh?.client?.platform, 'web')
   for (const entry of ['lib', 'cordis.patch.yml', 'packages']) {
     assert.ok(pkg.files?.includes(entry), `files must include ${entry}`)
   }
@@ -30,14 +29,14 @@ test('cordis.patch.yml declares the plugin id and name', () => {
   assert.match(text, /name:\s*bili-fishtank/)
 })
 
-test('lib/index.js default export exposes name and inject', async () => {
-  const { default: plugin } = await import(pathToFileURL(ENTRY).href)
-  assert.equal(plugin.name, 'bili-fishtank')
+test('lib/index.js exports apply and inject', async () => {
+  const plugin = await import(pathToFileURL(ENTRY).href)
+  assert.equal(typeof plugin.apply, 'function')
   assert.ok(Array.isArray(plugin.inject))
 })
 
 test('apply provides biliFishtank with an existing CLI path', async () => {
-  const { default: plugin } = await import(pathToFileURL(ENTRY).href)
+  const plugin = await import(pathToFileURL(ENTRY).href)
   const provided = {}
   plugin.apply({
     provide(key, value) {
@@ -52,6 +51,6 @@ test('apply provides biliFishtank with an existing CLI path', async () => {
 })
 
 test('apply does not throw without optional host services', async () => {
-  const { default: plugin } = await import(pathToFileURL(ENTRY).href)
+  const plugin = await import(pathToFileURL(ENTRY).href)
   assert.doesNotThrow(() => plugin.apply({}))
 })

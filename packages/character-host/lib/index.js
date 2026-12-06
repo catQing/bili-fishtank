@@ -11,6 +11,11 @@ const PROMPT_GAP_MS = 3 * 3600000
 export const inject = ['sessionController']
 
 export function apply(ctx) {
+  if (typeof ctx?.sessionController?.prompt !== 'function') {
+    ctx?.provide?.('characterHost', { enabled: false, reason: 'session-controller-missing' })
+    return
+  }
+
   const session = createDshSession({ controller: ctx.sessionController, sessionId: 'her' })
   const life = readJson(paths.life, {
     ...initialLifeState(),

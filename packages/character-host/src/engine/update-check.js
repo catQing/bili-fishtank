@@ -18,7 +18,13 @@ export function isNewerVersion(latest, current) {
 
 function run(command, args, options = {}) {
   return new Promise((resolve, reject) => {
-    execFile(command, args, { encoding: 'utf8', timeout: 60000, windowsHide: true, ...options }, (error, stdout, stderr) => {
+    execFile(command, args, {
+      encoding: 'utf8',
+      timeout: 60000,
+      windowsHide: true,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never' },
+      ...options
+    }, (error, stdout, stderr) => {
       if (error) {
         error.message = String(stderr || error.message || error)
         reject(error)

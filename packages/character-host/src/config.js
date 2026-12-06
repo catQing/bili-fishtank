@@ -2,7 +2,8 @@ import { readJson } from './store/json-store.js'
 import { paths } from './paths.js'
 
 export const DEFAULT_CONFIG = {
-  sessionId: 'her',
+  sessionId: 'bili-whale',
+  sessionCwd: paths.work,
   selfUid: '',
   ownerUid: '',
   watchBvids: [],
@@ -151,6 +152,8 @@ export function readConfig(file = paths.config) {
     diaryScope: value.diaryScope === 'public' ? 'public' : 'private',
     memeLearnMs: Number.isInteger(value.memeLearnMs) ? value.memeLearnMs : DEFAULT_CONFIG.memeLearnMs,
     dmReplyDailyMax: Number.isInteger(value.dmReplyDailyMax) ? value.dmReplyDailyMax : DEFAULT_CONFIG.dmReplyDailyMax,
+    sessionId: value.sessionId === 'her' || !value.sessionId ? DEFAULT_CONFIG.sessionId : String(value.sessionId),
+    sessionCwd: String(value.sessionCwd || DEFAULT_CONFIG.sessionCwd),
     siliconflowApiKey: String(value.siliconflowApiKey || process.env.SILICONFLOW_API_KEY || '')
   }
 }

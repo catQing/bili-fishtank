@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { createDshSession } from '../src/dsh/session.js'
 import { createDispatcher } from '../src/engine/dispatcher.js'
 
@@ -71,6 +74,38 @@ test('DSH adapter retries with an options.signal shape', async () => {
   assert.equal(calls.length, 2)
   assert.equal(typeof calls[0].signal.throwIfAborted, 'function')
   assert.equal(typeof calls[1].signal.signal.throwIfAborted, 'function')
+})
+
+test('DSH adapter creates a workspace-backed session when needed', async () => {
+  const requests = []
+  let attempts = 0
+  const controller = {
+    async prompt() {
+      attempts += 1
+      if (attempts === 1) throw Object.assign(new Error('missing'), { code: 'session/not-found' })
+      return { ok: true }
+    },
+    async create(request) {
+      requests.push(request)
+      return { sessionId: 'new-id' }
+    }
+  }
+  const workspaces = []
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'fishtank-session-'))
+  const session = createDshSession({
+    controller,
+    sessionId: 'bili-whale',
+    cwd,
+    workspaceController: {
+      async create(input) {
+        workspaces.push(input)
+        return { workspace: { workspaceId: 'w1' } }
+      }
+    }
+  })
+  await session.prompt('hello')
+  assert.deepEqual(workspaces, [{ path: cwd }])
+  assert.deepEqual(requests, [{ sessionId: 'bili-whale', workspaceId: 'w1' }])
 })
 
 test('DSH adapter creates a missing session once and retries with the returned id', async () => {

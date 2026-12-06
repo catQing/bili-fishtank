@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+
 function isMissingSession(error) {
   const value = `${error?.code ?? ''} ${error?.message ?? ''}`.toLowerCase()
   return value.includes('session/not-found') || value.includes('session_not_found') || value.includes('session not found')
@@ -14,7 +16,7 @@ function signalForApi(signal) {
   return signal
 }
 
-export function createDshSession({ controller, sessionId = 'her', onSessionId } = {}) {
+export function createDshSession({ controller, sessionId = 'her', onSessionId, cwd, workspaceController } = {}) {
   let activeId = sessionId
   let created = false
   const inputFor = (text, signal) => ({
@@ -51,7 +53,18 @@ export function createDshSession({ controller, sessionId = 'her', onSessionId } 
         return await send(text, signal)
       } catch (error) {
         if (created || typeof controller.create !== 'function' || !isMissingSession(error)) throw error
-        const handle = await controller.create({ sessionId: activeId })
+        let workspaceId
+        if (cwd && typeof workspaceController?.create === 'function') {
+          try {
+            fs.mkdirSync(cwd, { recursive: true })
+            const resolved = await workspaceController.create({ path: cwd })
+            workspaceId = resolved?.workspace?.workspaceId
+          } catch {}
+        }
+        const request = workspaceId
+          ? { sessionId: activeId, workspaceId }
+          : { sessionId: activeId, ...(cwd ? { cwd } : {}) }
+        const handle = await controller.create(request)
         created = true
         if (typeof handle?.sessionId === 'string' && handle.sessionId !== '') {
           activeId = handle.sessionId

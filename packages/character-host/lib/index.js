@@ -135,9 +135,16 @@ export function apply(ctx, options = {}) {
   const installedRoot = options.installedRoot ?? fileURLToPath(new URL('../../../', import.meta.url))
   let updating = false
   let users = readUsers(paths.users)
+  const workspaceController = ctx.get?.('workspaceController') ?? ctx.workspaceController
   const session = createDshSession({
     controller: ctx.sessionController,
-    sessionId: String(life.sessionId || config.sessionId),
+    workspaceController,
+    cwd: config.sessionCwd,
+    sessionId: String(
+      life.sessionId && life.sessionId !== 'her'
+        ? life.sessionId
+        : config.sessionId
+    ),
     onSessionId: (id) => {
       life.sessionId = id
       writeJsonAtomic(paths.life, life)
@@ -243,6 +250,7 @@ export function apply(ctx, options = {}) {
           autonomousRepliesToday: life.autonomousRepliesToday ?? 0,
           autonomousRepliesPerDay: config.autonomousRepliesPerDay ?? 5,
           sessionId: session.sessionId,
+          sessionCwd: config.sessionCwd,
           version: currentVersion,
           configPath: paths.config,
           personaPath,

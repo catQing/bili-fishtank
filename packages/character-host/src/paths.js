@@ -6,6 +6,7 @@ export const HOST_DIR = process.env.FISHTANK_HOME || path.join(DSH_HOME, 'whale-
 export const paths = {
   config: path.join(HOST_DIR, 'config.json'),
   persona: path.join(HOST_DIR, 'persona.md'),
+  work: path.join(HOST_DIR, 'work'),
   log: path.join(HOST_DIR, 'logs', 'all.log'),
   life: path.join(HOST_DIR, 'state', 'life.json'),
   users: path.join(HOST_DIR, 'users'),

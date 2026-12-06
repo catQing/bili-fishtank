@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { driftMood } from '../src/engine/mood.js'
+import { driftMood, applyMoodImpact } from '../src/engine/mood.js'
 import { planWake } from '../src/engine/night-plan.js'
 
 const MOOD = {
@@ -33,6 +33,18 @@ test('mood drift pulls toward baseline and does not mutate its input', () => {
   assert.ok(next.valence > mood.valence)
   assert.ok(next.energy > mood.energy)
   assert.deepEqual(mood, snapshot)
+})
+
+test('event sentiment moves mood without mutating the old mood', () => {
+  const mood = { ...MOOD, valence: 0, irritation: 0.1, social: 0.5 }
+  const friendly = applyMoodImpact(mood, { sentiment: 'friendly' })
+  const hostile = applyMoodImpact(mood, { sentiment: 'hostile' })
+  assert.ok(friendly.valence > mood.valence)
+  assert.ok(friendly.social > mood.social)
+  assert.ok(hostile.valence < mood.valence)
+  assert.ok(hostile.irritation > mood.irritation)
+  assert.equal(mood.valence, 0)
+  for (const value of Object.values(hostile)) assert.ok(value >= -1 && value <= 1)
 })
 
 test('night plan is done outside 20:00-04:00 Shanghai time', () => {

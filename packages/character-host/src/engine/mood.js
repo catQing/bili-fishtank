@@ -34,3 +34,20 @@ export function driftMood(mood, { baseline, now = Date.now(), random = Math.rand
 
   return next
 }
+
+const IMPACTS = {
+  friendly: { valence: 0.03, social: 0.03, irritation: -0.01 },
+  neutral: {},
+  critical: { valence: -0.02, irritation: 0.02 },
+  hostile: { valence: -0.06, irritation: 0.06, social: -0.02 }
+}
+
+export function applyMoodImpact(mood, classification) {
+  const impact = IMPACTS[classification?.sentiment] ?? {}
+  const next = { ...mood }
+  for (const [key, delta] of Object.entries(impact)) {
+    const [min, max] = boundsFor(key)
+    next[key] = clamp((mood[key] ?? 0) + delta, min, max)
+  }
+  return next
+}

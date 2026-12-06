@@ -5,6 +5,7 @@ import { applyAffinity } from './affinity.js'
 import { composeReplyPrompt } from './prompt.js'
 import { parseReplyDecision } from './reply-contract.js'
 import { recallMemories } from '../memory/notes.js'
+import { driftMood, applyMoodImpact } from './mood.js'
 
 function jsonSlice(text) {
   const start = text.indexOf('{')
@@ -60,6 +61,10 @@ export async function processInbox({
   logger = () => {}
 }) {
   const state = { life, users }
+  state.life.mood = driftMood(state.life.mood ?? {}, {
+    baseline: state.life.baseline ?? state.life.mood ?? {},
+    now
+  })
   const handled = new Set(life.handledEvents ?? [])
   const remember = (eventId) => {
     handled.add(eventId)
@@ -81,6 +86,7 @@ export async function processInbox({
     state.users = reduced.state.users
 
     const classification = classifyByRules(event.payload?.text ?? '', { uid, ownerUid: config.ownerUid })
+    state.life.mood = applyMoodImpact(state.life.mood, classification)
     const profile = applyAffinity(state.users[uid] ?? initialUserProfile(uid), classification, now)
     state.users[uid] = profile
 

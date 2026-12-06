@@ -137,11 +137,18 @@ export function apply(ctx, options = {}) {
   async function maybeExtractMemory(now) {
     if (config.memoryEnabled === false) return
     if (now - (life.lastMemoryExtractAt ?? 0) < config.memoryExtractMs) return
-    const events = (await inbox.pending()).slice(-30)
+    const cutoff = life.lastMemoryExtractAt ?? 0
+    const events = (await inbox.pending())
+      .filter((event) => Date.parse(event.occurredAt) > cutoff)
+      .slice(-30)
     const sourceEvents = events
       .map((event) => ({ id: event.eventId, text: event.payload?.text ?? '', uid: String(event.actor?.uid ?? '') }))
       .filter((event) => event.text.trim() !== '')
-    if (sourceEvents.length === 0) return
+    if (sourceEvents.length === 0) {
+      life.lastMemoryExtractAt = now
+      writeJsonAtomic(paths.life, life)
+      return
+    }
 
     const response = await session.prompt(extractPrompt(sourceEvents))
     const parsed = parseMemoryCandidates(await extractText(response), sourceEvents)
@@ -200,7 +207,10 @@ export function apply(ctx, options = {}) {
     if (config.diaryEnabled === false) return
     if (now - (life.lastDiaryAt ?? 0) < config.diaryMs) return
     const scope = config.diaryScope
-    const events = (await inbox.pending()).slice(-50)
+    const cutoff = life.lastDiaryAt ?? 0
+    const events = (await inbox.pending())
+      .filter((event) => Date.parse(event.occurredAt) > cutoff)
+      .slice(-50)
     const sources = events
       .filter((event) => event.type === 'comment.received' || (scope === 'private' && event.type === 'dm.received'))
       .map((event) => ({ eventId: event.eventId, text: event.payload?.text ?? '' }))
@@ -225,11 +235,18 @@ export function apply(ctx, options = {}) {
   async function maybeLearnMemes(now) {
     if (config.memeEnabled === false) return
     if (now - (life.lastMemeLearnAt ?? 0) < config.memeLearnMs) return
-    const events = (await inbox.pending()).filter((event) => event.type === 'comment.received').slice(-100)
+    const cutoff = life.lastMemeLearnAt ?? 0
+    const events = (await inbox.pending())
+      .filter((event) => event.type === 'comment.received' && Date.parse(event.occurredAt) > cutoff)
+      .slice(-100)
     const comments = events
       .map((event) => ({ uid: String(event.actor?.uid ?? ''), text: event.payload?.text ?? '' }))
       .filter((comment) => comment.text.trim() !== '')
-    if (comments.length === 0) return
+    if (comments.length === 0) {
+      life.lastMemeLearnAt = now
+      writeJsonAtomic(paths.life, life)
+      return
+    }
 
     const existing = new Set((await memeStore.list()).map((meme) => meme.term))
     const candidates = statisticalCandidates(comments, { minFrequency: 3, minUsers: 2 })

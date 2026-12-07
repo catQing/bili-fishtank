@@ -223,7 +223,7 @@ export async function processInbox({
     const memeLines = [
       ...activeMemes.map((meme) => `「${meme.term}」：${meme.meaning}`),
       ...(wikiMeme
-        ? [`「${wikiMeme.term}」：${wikiMeme.meaning}${wikiMeme.usage ? `；用法：${wikiMeme.usage}` : ''}（GengWiki 参考）`]
+        ? [`「${wikiMeme.term}」：${wikiMeme.meaning}${wikiMeme.usage ? `；用法：${wikiMeme.usage}` : ''}（${(wikiMeme.sources ?? ['梗wiki']).join(' + ')} 参考）`]
         : [])
     ]
     const prompt = composeReplyPrompt({

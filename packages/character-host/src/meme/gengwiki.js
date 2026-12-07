@@ -1,25 +1,4 @@
 const BASE = 'https://api.gengwiki.com/v1'
-const STOP_WORDS = new Set([
-  '你好', '您好', '在吗', '晚安', '早安', '谢谢', '好的', '可以', '不是', '没有', '什么', '怎么',
-  '知道', '觉得', '现在', '今天', '明天', '昨天', '我们', '你们', '他们', '她们', '这个', '那个',
-  '还是', '就是', '因为', '所以', '但是', '如果', '真的', '喜欢', '一个', '一下', '有点', '感觉',
-  '时候', '自己', '东西', '事情', '问题', '然后', '已经', '可能', '应该', '需要', '看到', '听到'
-])
-
-export function memeCandidates(text) {
-  const value = String(text ?? '')
-  const runs = value.match(/\p{Script=Han}{2,}/gu) ?? []
-  const tokens = []
-  for (const run of runs) {
-    for (let size = 2; size <= Math.min(4, run.length); size += 1) {
-      for (let i = 0; i + size <= run.length; i += 1) {
-        const token = run.slice(i, i + size)
-        if (!STOP_WORDS.has(token)) tokens.push(token)
-      }
-    }
-  }
-  return [...new Set(tokens)].slice(0, 12)
-}
 
 function normalize(row) {
   if (!row || typeof row !== 'object') return null
@@ -32,21 +11,25 @@ function normalize(row) {
     meaning,
     usage: String(row.usage_scenario ?? '').trim(),
     aliases: Array.isArray(row.aliases) ? row.aliases.map(String) : [],
-    heat: Number.isFinite(Number(row.heat)) ? Number(row.heat) : null
+    tags: [],
+    heat: Number.isFinite(Number(row.heat)) ? Number(row.heat) : null,
+    updatedAt: String(row.updated_at ?? ''),
+    source: 'gengwiki',
+    url: `https://gengwiki.com/m/${encodeURIComponent(String(row.slug ?? term))}`,
+    sourceVideo: null
   }
 }
 
-export function createGengWiki({
+export function createGengWikiSource({
   apiKey = '',
   fetchImpl = fetch,
-  ttlMs = 6 * 3600 * 1000,
   timeoutMs = 15000,
   now = Date.now
 } = {}) {
-  const cache = new Map()
   let pausedUntil = 0
-
-  async function request(query, limit) {
+  async function search(term, { limit = 5 } = {}) {
+    const query = String(term ?? '').trim()
+    if (query === '') return { ok: true, rows: [] }
     if (now() < pausedUntil) return { ok: false, reason: 'rate-limited', retryAfterMs: pausedUntil - now() }
     const url = new URL(`${BASE}/memes/search`)
     url.searchParams.set('q', query)
@@ -65,44 +48,18 @@ export function createGengWiki({
       return { ok: false, reason: 'rate-limited', retryAfterMs: pausedUntil - now() }
     }
     if (!response.ok) return { ok: false, reason: `http-${response.status}` }
-    let rows
+    let payload
     try {
-      rows = await response.json()
+      payload = await response.json()
     } catch {
       return { ok: false, reason: 'non-json' }
     }
-    return { ok: true, rows: Array.isArray(rows) ? rows : [] }
+    const rows = (Array.isArray(payload) ? payload : []).map(normalize).filter(Boolean)
+    return { ok: true, rows }
   }
-
-  async function lookupText(text, { limit = 5, maxCandidates = 4 } = {}) {
-    const value = String(text ?? '').trim()
-    if (value === '') return null
-    const cached = cache.get(value)
-    if (cached && now() - cached.at < ttlMs) return cached.row
-    const queries = [value, ...memeCandidates(value)].slice(0, maxCandidates + 1)
-    const seen = new Set()
-    for (const query of queries) {
-      if (seen.has(query)) continue
-      seen.add(query)
-      const result = await request(query, limit)
-      if (!result.ok) {
-        if (result.reason === 'rate-limited') return null
-        continue
-      }
-      for (const raw of result.rows) {
-        const row = normalize(raw)
-        if (!row) continue
-        if (!value.includes(row.term) && !row.aliases.some((alias) => value.includes(alias))) continue
-        cache.set(value, { at: now(), row })
-        return row
-      }
-    }
-    cache.set(value, { at: now(), row: null })
-    return null
-  }
-
   return {
-    lookupText,
+    name: 'gengwiki',
+    search,
     status: () => ({ paused: now() < pausedUntil, retryAfterMs: Math.max(0, pausedUntil - now()) })
   }
 }

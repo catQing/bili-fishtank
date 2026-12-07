@@ -33,7 +33,9 @@ import { createMemeStore } from '../src/meme/store.js'
 import { statisticalCandidates } from '../src/meme/filter.js'
 import { memeInferencePrompt, parseMemeInference } from '../src/meme/mine.js'
 import { memeContext } from '../src/meme/inject.js'
-import { createGengWiki } from '../src/meme/gengwiki.js'
+import { createGengWikiSource } from '../src/meme/gengwiki.js'
+import { createCnmemeSource } from '../src/meme/cnmeme.js'
+import { createMemeLookup } from '../src/meme/lookup.js'
 import { createUpdateChecker } from '../src/engine/update-check.js'
 import { installUpdate } from '../src/engine/self-update.js'
 import { pickVideo, parseInterests } from '../src/engine/interest.js'
@@ -387,7 +389,12 @@ export function apply(ctx, options = {}) {
   const outbox = createOutbox(path.dirname(paths.outbox))
   const memoryStore = createMemoryStore(paths.memories)
   const memeStore = createMemeStore(paths.memes)
-  const gengwiki = createGengWiki({ apiKey: process.env.GENGWIKI_API_KEY || config.gengwikiApiKey || '' })
+  const memeWiki = createMemeLookup({
+    sources: [
+      createGengWikiSource({ apiKey: process.env.GENGWIKI_API_KEY || config.gengwikiApiKey || '' }),
+      createCnmemeSource()
+    ]
+  })
   let apiKey = config.siliconflowApiKey
   let vectorStorePromise = apiKey ? openVectorStore(paths.vectors) : null
   let warnedVector = false
@@ -521,14 +528,14 @@ export function apply(ctx, options = {}) {
         interactions: 5,
         dialogue: Array.isArray(body.recent) ? body.recent : []
       }
-      const wikiMeme = await gengwiki.lookupText(message).catch(() => null)
+      const wikiMeme = await memeWiki.lookupText(message).catch(() => null)
       const prompt = composeReplyPrompt({
         identity: config.identity,
         state: `${describeMood(life.mood, life.moodCause)}；地点：${life.location ?? '鱼缸角落'}`,
         relationship: formatRelationship(profile),
         memories: [],
         memes: wikiMeme
-          ? [`「${wikiMeme.term}」：${wikiMeme.meaning}${wikiMeme.usage ? `；用法：${wikiMeme.usage}` : ''}（GengWiki 参考）`]
+          ? [`「${wikiMeme.term}」：${wikiMeme.meaning}${wikiMeme.usage ? `；用法：${wikiMeme.usage}` : ''}（${(wikiMeme.sources ?? ['梗wiki']).join(' + ')} 参考）`]
           : [],
         recent: formatDialogue(profile.dialogue).split('\n').filter(Boolean),
         message,
@@ -1159,7 +1166,7 @@ export function apply(ctx, options = {}) {
         config,
         memories,
         memes,
-        lookupMeme: gengwiki.lookupText,
+        lookupMeme: memeWiki.lookupText,
         memoryRecall,
         maxPrompts: config.maxReplyPrompts,
         maxEvents: config.maxReplyEvents,

@@ -94,11 +94,11 @@ test('pipeline looks up an unknown meme and injects it into the prompt', async (
     random: () => 0,
     lookupMeme: async (text) => {
       lookedUp = text
-      return { term: '扎啤', meaning: 'sb的意思', usage: '有人犯傻 犯蠢', heat: 709 }
+      return { term: '扎啤', meaning: 'sb的意思', usage: '有人犯傻 犯蠢', heat: 709, sources: ['gengwiki', 'cnmeme'] }
     }
   })
   assert.equal(lookedUp, '你这扎啤小鱼')
-  assert.match(prompt, /「扎啤」：sb的意思；用法：有人犯傻 犯蠢（GengWiki 参考）/)
+  assert.match(prompt, /「扎啤」：sb的意思；用法：有人犯傻 犯蠢（gengwiki \+ cnmeme 参考）/)
 })
 
 test('pipeline can use an async vector recall instead of keyword recall', async () => {

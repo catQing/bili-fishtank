@@ -62,6 +62,7 @@ export async function processInbox({
   maxEvents = 20,
   memories = [],
   memes = [],
+  lookupMeme = null,
   memoryRecall = null,
   random = Math.random,
   maxPrompts = 3,
@@ -207,15 +208,30 @@ export async function processInbox({
       && String(videoContext.bvid) === String(event.target?.bvid)
       ? String(videoContext.summary ?? '').slice(0, 1800)
       : ''
+    const messageText = event.payload?.text ?? ''
+    const activeMemes = (memes ?? [])
+      .filter((meme) => meme.status === 'approved' && meme.riskLevel !== 'high')
+      .slice(0, 3)
+    let wikiMeme = null
+    if (messageText.trim() !== '' && typeof lookupMeme === 'function'
+      && !activeMemes.some((meme) => messageText.includes(meme.term))) {
+      try {
+        wikiMeme = await lookupMeme(messageText)
+        if (wikiMeme) logger('[character-host] 查梗', { term: wikiMeme.term, heat: wikiMeme.heat, source: 'gengwiki' })
+      } catch {}
+    }
+    const memeLines = [
+      ...activeMemes.map((meme) => `「${meme.term}」：${meme.meaning}`),
+      ...(wikiMeme
+        ? [`「${wikiMeme.term}」：${wikiMeme.meaning}${wikiMeme.usage ? `；用法：${wikiMeme.usage}` : ''}（GengWiki 参考）`]
+        : [])
+    ]
     const prompt = composeReplyPrompt({
       identity: config.identity,
       state: stateLine(state.life),
       relationship: relationshipFor(profile),
       memories: recalled.map(formatMemory),
-      memes: (memes ?? [])
-        .filter((meme) => meme.status === 'approved' && meme.riskLevel !== 'high')
-        .slice(0, 3)
-        .map((meme) => `「${meme.term}」：${meme.meaning}`),
+      memes: memeLines,
       recent,
       scene,
       video: videoSummary,

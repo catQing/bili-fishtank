@@ -80,6 +80,27 @@ test('pipeline injects recalled memories and approved memes into the prompt', as
   assert.match(prompt, /yyds/)
 })
 
+test('pipeline looks up an unknown meme and injects it into the prompt', async () => {
+  let prompt = ''
+  let lookedUp = ''
+  await processInbox({
+    inbox: memoryInbox([event({ eventId: 'meme-wiki', payload: { text: '你这扎啤小鱼' } })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async (value) => { prompt = value; return '{"action":"skip","reason":"x"}' } },
+    dispatcher: null,
+    config,
+    now: NOW,
+    random: () => 0,
+    lookupMeme: async (text) => {
+      lookedUp = text
+      return { term: '扎啤', meaning: 'sb的意思', usage: '有人犯傻 犯蠢', heat: 709 }
+    }
+  })
+  assert.equal(lookedUp, '你这扎啤小鱼')
+  assert.match(prompt, /「扎啤」：sb的意思；用法：有人犯傻 犯蠢（GengWiki 参考）/)
+})
+
 test('pipeline can use an async vector recall instead of keyword recall', async () => {
   let prompt = ''
   await processInbox({

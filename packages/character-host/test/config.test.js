@@ -4,7 +4,7 @@ import { DEFAULT_CONFIG, sanitizeConfigPatch, publicConfig } from '../src/config
 
 test('sanitizeConfigPatch normalizes valid fields', () => {
   const result = sanitizeConfigPatch({
-    ownerUid: '504642829',
+    ownerUid: '10001',
     selfUid: '',
     watchBvids: 'BV1Mr1ezGEva, BV1Mr1ezGEva',
     proactive: false,
@@ -12,7 +12,7 @@ test('sanitizeConfigPatch normalizes valid fields', () => {
     siliconflowApiKey: 'sk-test'
   })
   assert.equal(result.ok, true)
-  assert.equal(result.config.ownerUid, '504642829')
+  assert.equal(result.config.ownerUid, '10001')
   assert.deepEqual(result.config.watchBvids, ['BV1Mr1ezGEva'])
   assert.equal(result.config.proactive, false)
   assert.equal(result.config.maxReplyPrompts, 4)

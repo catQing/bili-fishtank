@@ -38,10 +38,10 @@
 
 ### 1.3 使用的证据
 
-- 源码：本地仓库 + 服务器 `/opt/dsh/package/node_modules/.pnpm` 下的 DSH 包。
+- 源码：本地仓库 + 服务器 DSH 安装目录下的 `node_modules/.pnpm`。
 - 运行时：服务器上解压的 DSH v4 session log：
-  - 主会话：`/var/lib/dsh/sessions/--var-lib-dsh-whale-bili-work--/xiaojingyu-yuexi-v3/session.v4.jsonl.zstd`
-  - 预览会话：`.../xiaojingyu-yuexi-v3-preview4/session.v4.jsonl.zstd`
+  - 主会话：`$DSH_HOME/sessions/<workspace>/<session-id>/session.v4.jsonl.zstd`
+  - 预览会话：`.../<session-id>-preview/session.v4.jsonl.zstd`
 - 组合配置：`dsh --profile web --dump-config`（`/tmp/web-config.yml`）。
 
 ---
@@ -78,7 +78,7 @@ B 站轮询 / 私信推送
 
 | 会话 | session id | 用途 | 是否挂 workspace | 是否注册角色 system section |
 |---|---|---|---|---|
-| 主会话 | `life.sessionId` 或 `config.sessionId`（当前 `xiaojingyu-yuexi-v3`） | 主人私信、评论、全部后台任务 | 是 | 是 |
+| 主会话 | `life.sessionId` 或 `config.sessionId`（当前 `<session-id>`） | 主人私信、评论、全部后台任务 | 是 | 是 |
 | 预览会话 | `${config.sessionId}-preview4` | `/bili-fishtank/preview` | 是 | **否**（被 id 过滤） |
 
 代码位置：
@@ -105,7 +105,7 @@ B 站轮询 / 私信推送
 
 ### 2.4 运行时证据
 
-主会话 `xiaojingyu-yuexi-v3` 当前日志：
+主会话 `<session-id>` 当前日志：
 
 - `system/message` seq 7：**7120 字符**
   - 开头 111 字符：`You are an AI agent powered by DeepSeek Harness.` + `You are a coding agent powered by the deepseek-flash model.`
@@ -183,7 +183,7 @@ return {
 if (String(agent?.id ?? '') !== String(session.sessionId)) return
 ```
 
-预览会话 id 是 `xiaojingyu-yuexi-v3-preview4`，与主会话 id 不同，所以 `agent/created` 监听器直接 return。结果是：
+预览会话 id 是 `<session-id>-preview`，与主会话 id 不同，所以 `agent/created` 监听器直接 return。结果是：
 
 - 主会话：编码 Agent system prompt + 角色 section；
 - 预览会话：只有编码 Agent system prompt。

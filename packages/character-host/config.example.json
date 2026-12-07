@@ -6,8 +6,6 @@
   "watchSessionId": "yuexi-watch",
   "ownerWorkspaceTitle": "YueXi",
   "commentWorkspaceTitle": "YueXi's comment section",
-  "sessionCwd": "/var/lib/dsh/whale-bili/YueXi",
-  "commentSessionCwd": "/var/lib/dsh/whale-bili/YueXi-comments",
   "sessionMode": "split",
   "agentPreset": "yuexi",
   "modelProvider": "google",

@@ -479,6 +479,19 @@ export function apply(ctx, options = {}) {
       if (typeof dispose === 'function') apiDisposers.push(dispose)
     }
 
+    register('/bili-fishtank/icon', async (req, res) => {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
+      try {
+        const data = fs.readFileSync(path.join(installedRoot, 'icon.svg'))
+        res.statusCode = 200
+        res.setHeader('content-type', 'image/svg+xml; charset=utf-8')
+        res.setHeader('cache-control', 'public, max-age=3600')
+        res.end(data)
+      } catch {
+        sendJson(res, 404, { ok: false, message: 'icon not found' })
+      }
+    })
+
     register('/bili-fishtank/status', async (req, res) => {
       if (req.method !== 'GET') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
       const [memories, memes] = await Promise.all([memoryStore.list(), memeStore.list()])

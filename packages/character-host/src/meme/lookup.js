@@ -128,6 +128,7 @@ export function createMemeLookup({
         if (note.meaning) best.meaning = note.meaning
         if (note.tone) best.tone = note.tone
         if (note.usage) best.usage = note.usage
+        if (note.markers) best.markers = note.markers
       }
       const clip = (value, max) => {
         const text = String(value ?? '')

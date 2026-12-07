@@ -29,6 +29,7 @@ test('plugin wires schedulers, settings API, and cleanup', () => {
     effect: (factory) => disposers.push(factory())
   }, {
     personaFile: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fishtank-plugin-')), 'persona.md'),
+    memeDbFile: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fishtank-memedb-')), 'yueximeme.db'),
     config: {
       sessionId: 'her',
       ownerUid: '9',
@@ -47,6 +48,8 @@ test('plugin wires schedulers, settings API, and cleanup', () => {
   assert.equal(typeof provided.characterHost.proactiveScheduler.stop, 'function')
   assert.deepEqual(routes.map((route) => route.path), [
     '/bili-fishtank/status',
+    '/bili-fishtank/memes',
+    '/bili-fishtank/memes/detail',
     '/bili-fishtank/preview',
     '/bili-fishtank/update-check',
     '/bili-fishtank/update',

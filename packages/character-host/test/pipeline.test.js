@@ -101,6 +101,40 @@ test('pipeline looks up an unknown meme and injects it into the prompt', async (
   assert.match(prompt, /「扎啤」：sb的意思；用法：有人犯傻 犯蠢（gengwiki \+ cnmeme 参考）/)
 })
 
+test('pipeline records a meme only when the reply uses it', async () => {
+  const used = []
+  await processInbox({
+    inbox: memoryInbox([event({ eventId: 'meme-used', payload: { text: '你这扎啤小鱼' } })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => '{"action":"reply","text":"清建国是谁啊？","reason":"接梗"}' },
+    dispatcher: { sendComment: async () => ({ ok: true }) },
+    config,
+    now: NOW,
+    random: () => 0,
+    lookupMeme: async () => ({ term: '扎啤', meaning: 'x', usage: 'y', sources: ['gengwiki'], markers: ['扎啤', '建国'] }),
+    onMemeUsed: async (meme) => { used.push(meme.term) }
+  })
+  assert.deepEqual(used, ['扎啤'])
+})
+
+test('pipeline does not record a meme when the reply does not use it', async () => {
+  const used = []
+  await processInbox({
+    inbox: memoryInbox([event({ eventId: 'meme-unused', payload: { text: '你这扎啤小鱼' } })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => '{"action":"reply","text":"今天有点累","reason":"不接"}' },
+    dispatcher: { sendComment: async () => ({ ok: true }) },
+    config,
+    now: NOW,
+    random: () => 0,
+    lookupMeme: async () => ({ term: '扎啤', meaning: 'x', usage: 'y', sources: ['gengwiki'] }),
+    onMemeUsed: async (meme) => { used.push(meme.term) }
+  })
+  assert.deepEqual(used, [])
+})
+
 test('pipeline can use an async vector recall instead of keyword recall', async () => {
   let prompt = ''
   await processInbox({

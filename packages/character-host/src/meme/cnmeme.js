@@ -22,6 +22,7 @@ function normalize(row) {
     updatedAt: String(row.updated_at ?? ''),
     source: 'cnmeme',
     url: `https://cnmeme.wiki/m/${encodeURIComponent(String(row.slug ?? term))}`,
+    coverUrl: String(row.cover_url ?? '').trim() || null,
     sourceVideo: row.source_video && typeof row.source_video === 'object'
       ? { bvid: String(row.source_video.bvid ?? ''), title: String(row.source_video.title ?? '') }
       : null

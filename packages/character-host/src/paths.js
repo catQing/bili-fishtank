@@ -17,6 +17,7 @@ export const paths = {
   memories: path.join(HOST_DIR, 'memory', 'memories.json'),
   vectors: path.join(HOST_DIR, 'vectors'),
   memes: path.join(HOST_DIR, 'memes', 'memes.json'),
+  yuexiMemes: path.join(HOST_DIR, 'memes', 'yueximeme.db'),
   diaryPublic: path.join(HOST_DIR, 'diary', 'public.md'),
   diaryPrivate: path.join(HOST_DIR, 'diary', 'private.md')
 }

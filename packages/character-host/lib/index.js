@@ -36,6 +36,7 @@ import { memeContext } from '../src/meme/inject.js'
 import { createGengWikiSource } from '../src/meme/gengwiki.js'
 import { createCnmemeSource } from '../src/meme/cnmeme.js'
 import { createMemewikiSource } from '../src/meme/memewiki.js'
+import { createYuexiMemeStore } from '../src/meme/yueximeme.js'
 import { createMemeLookup } from '../src/meme/lookup.js'
 import { formatMemeReference } from '../src/meme/notes.js'
 import { createUpdateChecker } from '../src/engine/update-check.js'
@@ -391,11 +392,13 @@ export function apply(ctx, options = {}) {
   const outbox = createOutbox(path.dirname(paths.outbox))
   const memoryStore = createMemoryStore(paths.memories)
   const memeStore = createMemeStore(paths.memes)
+  const yuexiMemeStore = createYuexiMemeStore(options.memeDbFile ?? paths.yuexiMemes)
   const memeWiki = createMemeLookup({
     sources: [
       createMemewikiSource(),
       createGengWikiSource({ apiKey: process.env.GENGWIKI_API_KEY || config.gengwikiApiKey || '' }),
-      createCnmemeSource()
+      createCnmemeSource(),
+      yuexiMemeStore
     ]
   })
   let apiKey = config.siliconflowApiKey
@@ -487,6 +490,7 @@ export function apply(ctx, options = {}) {
           users: Object.keys(users).length,
           memories: memories.filter((memory) => memory.status === 'active').length,
           memes: memes.length,
+          yuexiMemes: yuexiMemeStore.list({ limit: 1 }).total,
           lastWatched: life.lastWatched,
           interests: life.interests ?? [],
           autonomousRepliesToday: life.autonomousRepliesToday ?? 0,
@@ -512,6 +516,28 @@ export function apply(ctx, options = {}) {
           dmPush: pushStatus
         }
       })
+    })
+
+    register('/bili-fishtank/memes', async (req, res) => {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
+      const url = new URL(req.url ?? '/bili-fishtank/memes', 'http://127.0.0.1')
+      const data = yuexiMemeStore.list({
+        q: String(url.searchParams.get('q') ?? '').trim(),
+        limit: Number(url.searchParams.get('limit') ?? 12),
+        offset: Number(url.searchParams.get('offset') ?? 0),
+        sort: url.searchParams.get('sort') === 'used' ? 'used' : 'recent'
+      })
+      sendJson(res, 200, { ok: true, data })
+    })
+
+    register('/bili-fishtank/memes/detail', async (req, res) => {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
+      const url = new URL(req.url ?? '/bili-fishtank/memes/detail', 'http://127.0.0.1')
+      const title = String(url.searchParams.get('title') ?? '').trim()
+      if (title === '') return sendJson(res, 400, { ok: false, message: 'title is required' })
+      const row = yuexiMemeStore.get(title)
+      if (!row) return sendJson(res, 404, { ok: false, message: 'not found' })
+      sendJson(res, 200, { ok: true, data: row })
     })
 
     register('/bili-fishtank/preview', async (req, res) => {
@@ -549,6 +575,15 @@ export function apply(ctx, options = {}) {
       })
       try {
         const raw = await previewSession.prompt(prompt)
+        const reply = String(raw ?? '')
+        if (body.record === true && wikiMeme) {
+          const used = reply.includes(wikiMeme.term)
+            || (wikiMeme.aliases ?? []).some((alias) => reply.includes(alias))
+            || (wikiMeme.markers ?? []).some((marker) => reply.includes(marker))
+          if (used) {
+            try { await yuexiMemeStore.record(wikiMeme) } catch {}
+          }
+        }
         sendJson(res, 200, { ok: true, data: { raw, prompt } })
       } catch (error) {
         sendJson(res, 502, { ok: false, message: String(error?.message ?? error) })
@@ -1170,6 +1205,7 @@ export function apply(ctx, options = {}) {
         memories,
         memes,
         lookupMeme: memeWiki.lookupText,
+        onMemeUsed: (meme) => yuexiMemeStore.record(meme),
         memoryRecall,
         maxPrompts: config.maxReplyPrompts,
         maxEvents: config.maxReplyEvents,

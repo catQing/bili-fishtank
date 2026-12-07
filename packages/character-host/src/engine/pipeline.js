@@ -64,6 +64,7 @@ export async function processInbox({
   memories = [],
   memes = [],
   lookupMeme = null,
+  onMemeUsed = null,
   memoryRecall = null,
   random = Math.random,
   maxPrompts = 3,
@@ -295,6 +296,19 @@ export async function processInbox({
           }
         } else {
           logger(`[character-host] ${event.target?.kind ?? 'unknown'} 暂不支持主动回复`)
+        }
+      }
+      if (assistantText && wikiMeme && typeof onMemeUsed === 'function') {
+        const used = assistantText.includes(wikiMeme.term)
+          || (wikiMeme.aliases ?? []).some((alias) => assistantText.includes(alias))
+          || (wikiMeme.markers ?? []).some((marker) => assistantText.includes(marker))
+        if (used) {
+          try {
+            await onMemeUsed(wikiMeme)
+            logger('[character-host] 梗已写入 YueXimeme', { term: wikiMeme.term })
+          } catch (error) {
+            logger('[character-host] YueXimeme 写入失败', { term: wikiMeme.term, error: String(error?.message ?? error) })
+          }
         }
       }
       rememberDialogue(profile, 'user', event.payload?.text ?? '', now)

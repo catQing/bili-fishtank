@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseReplyDecision } from '../src/engine/reply-contract.js'
-import { composeReplyPrompt, parsePlainReply } from '../src/engine/prompt.js'
+import { composeReplyPrompt, composeWatchPrompt, parsePlainReply } from '../src/engine/prompt.js'
 
 const HEADINGS = ['[身份]', '[说话方式]', '[当前状态]', '[当前关系]', '[相关记忆]', '[热梗上下文]', '[最近对话]', '[这条消息]', '[平台边界]', '[任务]']
 
@@ -123,6 +123,18 @@ test('prompt can mark a public or private scene', () => {
   })
   assert.match(prompt, /\[场景\]\n这是公开评论，不要提及私信内容。/)
   assert.ok(prompt.indexOf('[场景]') < prompt.indexOf('[这条消息]'))
+})
+
+test('watch prompt asks for a top-level comment, not a user reply', () => {
+  const prompt = composeWatchPrompt({
+    state: '还算平静',
+    video: '刚看了《测试视频》：讲的是海。字幕节选：……'
+  })
+  assert.match(prompt, /\[刚看的视频\]/)
+  assert.match(prompt, /顶楼评论/)
+  assert.match(prompt, /不是回复别人/)
+  assert.doesNotMatch(prompt, /\[身份\]/)
+  assert.doesNotMatch(prompt, /\[最近对话\]/)
 })
 
 test('plain replies unwrap a fenced block or a legacy JSON decision', () => {

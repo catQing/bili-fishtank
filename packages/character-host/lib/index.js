@@ -37,8 +37,9 @@ import { createUpdateChecker } from '../src/engine/update-check.js'
 import { installUpdate } from '../src/engine/self-update.js'
 import { pickVideo, parseInterests } from '../src/engine/interest.js'
 import { buildSharePrompt, parseShareDecision, withVideoLink, withOwnerMention } from '../src/engine/share.js'
-import { describeMood, formatRelationship, formatDialogue, STYLE_RULES } from '../src/engine/expression.js'
-import { composeReplyPrompt } from '../src/engine/prompt.js'
+import { describeMood, formatRelationship, formatDialogue, STYLE_RULES, watchCommentChance } from '../src/engine/expression.js'
+import { composeReplyPrompt, composeWatchPrompt } from '../src/engine/prompt.js'
+import { parseReplyDecision } from '../src/engine/reply-contract.js'
 import { createQr, pollQr, authStatus, readCredentials } from '../src/dsh/qr-login.js'
 import { createDmPush } from '../src/dsh/dm-push.js'
 
@@ -64,6 +65,12 @@ const SHANGHAI_DAY = new Intl.DateTimeFormat('en-CA', {
 
 function todayInShanghai(now) {
   return SHANGHAI_DAY.format(new Date(now))
+}
+
+function jsonSlice(text) {
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  return start === -1 || end <= start ? text : text.slice(start, end + 1)
 }
 
 function buildWatchSummary(video, watched) {
@@ -128,6 +135,7 @@ export function apply(ctx, options = {}) {
     lastWatched: null,
     watchedHistory: [],
     watchedLog: [],
+    commentBvids: [],
     interests: [],
     lastInterestUpdateAt: 0,
     engagementDay: todayInShanghai(Date.now()),
@@ -209,27 +217,58 @@ export function apply(ctx, options = {}) {
     logger('[character-host] split 模式缺少 llm 服务，后台任务会失败')
   }
 
+  const userSessionPrefix = String(config.userSessionPrefix || 'yuexi')
+  const ownerChatSessionId = String(config.ownerChatSessionId || 'yuexi-owner')
+  const watchSessionId = String(config.watchSessionId || 'yuexi-watch')
+  const ownerCwd = config.sessionCwd
+  const commentCwd = config.commentSessionCwd
+  const ownerWorkspaceTitle = String(config.ownerWorkspaceTitle || 'YueXi')
+  const commentWorkspaceTitle = String(config.commentWorkspaceTitle || "YueXi's comment section")
   const legacySession = sessionMode === 'legacy'
     ? createDshSession({
         controller: ctx.sessionController,
         workspaceController,
-        cwd: config.sessionCwd,
+        cwd: ownerCwd,
+        workspaceTitle: ownerWorkspaceTitle,
         waitForAssistant,
         sessionId: config.legacySessionId
       })
     : null
-  const userSessionPrefix = String(config.userSessionPrefix || 'yuexi')
+  const ownerSession = sessionMode === 'split'
+    ? createDshSession({
+        controller: ctx.sessionController,
+        workspaceController,
+        cwd: ownerCwd,
+        workspaceTitle: ownerWorkspaceTitle,
+        waitForAssistant,
+        agentPreset: config.agentPreset,
+        sessionId: ownerChatSessionId
+      })
+    : null
+  const watchSession = sessionMode === 'split'
+    ? createDshSession({
+        controller: ctx.sessionController,
+        workspaceController,
+        cwd: ownerCwd,
+        workspaceTitle: ownerWorkspaceTitle,
+        waitForAssistant,
+        agentPreset: config.agentPreset,
+        sessionId: watchSessionId
+      })
+    : null
   const userSessions = new Map()
   const userIdFor = (uid) => `${userSessionPrefix}-u-${String(uid)}`
   const sessionFor = (uid) => {
     if (sessionMode === 'legacy') return legacySession
+    if (String(uid) === String(config.ownerUid)) return ownerSession
     const id = userIdFor(uid)
     let session = userSessions.get(id)
     if (!session) {
       session = createDshSession({
         controller: ctx.sessionController,
         workspaceController,
-        cwd: config.sessionCwd,
+        cwd: commentCwd,
+        workspaceTitle: commentWorkspaceTitle,
         waitForAssistant,
         agentPreset: config.agentPreset,
         sessionId: id
@@ -241,14 +280,15 @@ export function apply(ctx, options = {}) {
   const previewSession = createDshSession({
     controller: ctx.sessionController,
     workspaceController,
-    cwd: config.sessionCwd,
+    cwd: ownerCwd,
+    workspaceTitle: ownerWorkspaceTitle,
     waitForAssistant,
     agentPreset: sessionMode === 'split' ? config.agentPreset : undefined,
     sessionId: `${userSessionPrefix}-preview`
   })
   const ownerSessionId = sessionMode === 'legacy'
     ? config.legacySessionId
-    : userIdFor(config.ownerUid || 'owner')
+    : ownerChatSessionId
 
   const legacyPromptText = [
     '[角色系统设定]',
@@ -310,7 +350,9 @@ export function apply(ctx, options = {}) {
     ? ctx.on('agent/created', ({ agent }) => {
         const id = String(agent?.id ?? '')
         if (sessionMode === 'split') {
-          if (id === previewSession.sessionId || id.startsWith(`${userSessionPrefix}-u-`)) registerSplitPrompt(agent)
+          if (id === ownerChatSessionId || id === watchSessionId || id === previewSession.sessionId || id.startsWith(`${userSessionPrefix}-u-`)) {
+            registerSplitPrompt(agent)
+          }
           return
         }
         if (legacySession && id === legacySession.sessionId) registerLegacyPrompt(agent)
@@ -420,11 +462,14 @@ export function apply(ctx, options = {}) {
           autonomousRepliesToday: life.autonomousRepliesToday ?? 0,
           autonomousRepliesPerDay: config.autonomousRepliesPerDay ?? 5,
           sessionId: ownerSessionId,
+          watchSessionId: sessionMode === 'split' ? watchSessionId : null,
           sessionMode,
           agentPreset: sessionMode === 'split' ? config.agentPreset : null,
           modelProvider: config.modelProvider,
           model: config.model,
           sessionCwd: config.sessionCwd,
+          commentSessionCwd: config.commentSessionCwd,
+          commentWorkspaceTitle,
           ownerName: ownerName || config.ownerName || '',
           shareEnabled: config.shareEnabled !== false,
           shareChannel: config.shareChannel,
@@ -635,6 +680,54 @@ export function apply(ctx, options = {}) {
     return life.paused
   }
 
+  async function maybeCommentWatchedVideo(video, watched, summary, now) {
+    if (sessionMode !== 'split' || !watchSession || !dispatcher || life.paused) return
+    if (watched?.subtitle?.available !== true && watched?.visual?.available !== true) return
+    if ((life.commentBvids ?? []).includes(video.bvid)) return
+    const day = todayInShanghai(now)
+    if (life.engagementDay !== day) {
+      life.engagementDay = day
+      life.autonomousRepliesToday = 0
+    }
+    if ((life.autonomousRepliesToday ?? 0) >= Number(config.autonomousRepliesPerDay ?? 200)) return
+    if (now - (life.lastAutonomousReplyAt ?? 0) < Number(config.autonomousReplyGapMs ?? 300000)) return
+    if (Math.random() > watchCommentChance(life.mood)) {
+      logger('[character-host] 看视频后不想评论', { bvid: video.bvid, reason: 'mood' })
+      return
+    }
+    const prompt = composeWatchPrompt({
+      state: `${describeMood(life.mood, life.moodCause)}；地点：${life.location ?? '鱼缸角落'}`,
+      video: summary || `${video.title}\n${video.desc ?? ''}`
+    })
+    try {
+      const raw = await extractText(await watchSession.prompt(prompt))
+      const decision = parseReplyDecision(jsonSlice(raw))
+      if (!decision.ok || decision.value.action !== 'reply') {
+        logger('[character-host] 看视频评论跳过', { bvid: video.bvid, reason: decision.ok ? decision.value.reason : decision.reason })
+        return
+      }
+      if (!video.aid) return
+      const result = await dispatcher.sendComment({
+        oid: String(video.aid),
+        bvid: video.bvid,
+        message: decision.value.text,
+        root: '0',
+        parent: '0',
+        type: 1
+      })
+      if (result?.ok) {
+        life.autonomousRepliesToday = (life.autonomousRepliesToday ?? 0) + 1
+        life.lastAutonomousReplyAt = now
+        life.commentBvids = [...(life.commentBvids ?? []), video.bvid].slice(-100)
+        logger('[character-host] 看完视频发了顶楼评论', { bvid: video.bvid, chars: decision.value.text.length })
+      } else {
+        logger('[character-host] 看视频评论发送失败', { bvid: video.bvid, result })
+      }
+    } catch (error) {
+      logger(`[character-host] 看视频评论失败: ${error?.message ?? error}`)
+    }
+  }
+
   let warnedBrowse = false
   async function maybeBrowse(now) {
     if (config.browseEnabled === false || !runBili) return
@@ -684,6 +777,7 @@ export function apply(ctx, options = {}) {
           visualModel: watched?.visual?.model ?? null,
           visualAvailable: watched?.visual?.available === true
         })
+        await maybeCommentWatchedVideo(video, watched, summary, now)
         try {
           const comments = await runBili(['comments', video.bvid, '--sort', 'hot', '--ps', '20', '--pn', '1'])
           let observed = 0
@@ -772,6 +866,10 @@ export function apply(ctx, options = {}) {
       text = withVideoLink(text, video.bvid)
       if (text.length > 300) text = `${decision.value.text.slice(0, Math.max(1, 299 - url.length))}\n${url}`
       sent = await dispatcher.sendDm({ toUid: owner, message: text })
+    } else if ((life.commentBvids ?? []).includes(video.bvid)) {
+      logger('[character-host] share comment skipped: already commented', { bvid: video.bvid })
+      writeJsonAtomic(paths.life, life)
+      return
     } else {
       const name = await resolveOwnerName()
       text = withOwnerMention(text, name)
@@ -1040,6 +1138,7 @@ export function apply(ctx, options = {}) {
         memes,
         memoryRecall,
         maxPrompts: config.maxReplyPrompts,
+        maxEvents: config.maxReplyEvents,
         persist,
         logger
       })
@@ -1132,7 +1231,7 @@ export function apply(ctx, options = {}) {
     for (const dispose of apiDisposers) dispose()
   })
   const characterSession = sessionMode === 'split' ? sessionFor(config.ownerUid || 'owner') : legacySession
-  ctx.provide?.('characterHost', { session: characterSession, sessionFor, previewSession, oneShot, sessionMode, ingestScheduler, proactiveScheduler, config })
+  ctx.provide?.('characterHost', { session: characterSession, watchSession, sessionFor, previewSession, oneShot, sessionMode, ingestScheduler, proactiveScheduler, config })
 }
 
 export default { name: 'character-host', inject, apply }

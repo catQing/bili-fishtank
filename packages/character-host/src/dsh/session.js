@@ -17,7 +17,7 @@ function signalForApi(signal) {
   return signal
 }
 
-export function createDshSession({ controller, sessionId = 'her', onSessionId, cwd, workspaceController, waitForAssistant, agentPreset } = {}) {
+export function createDshSession({ controller, sessionId = 'her', onSessionId, cwd, workspaceController, waitForAssistant, agentPreset, workspaceTitle } = {}) {
   let activeId = sessionId
   let created = false
   let tail = Promise.resolve()
@@ -71,6 +71,9 @@ export function createDshSession({ controller, sessionId = 'her', onSessionId, c
         fs.mkdirSync(cwd, { recursive: true })
         const resolved = await workspaceController.create({ path: cwd })
         workspaceId = resolved?.workspace?.workspaceId
+        if (workspaceId && workspaceTitle && typeof workspaceController.rename === 'function') {
+          try { await workspaceController.rename({ workspaceId, title: workspaceTitle }) } catch {}
+        }
       } catch {}
     }
     const preset = agentPreset ? { agentPreset } : {}

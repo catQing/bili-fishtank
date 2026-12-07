@@ -38,6 +38,15 @@ export function describeMood(mood = {}, cause = '') {
   return cause ? `${label}，${cause}` : label
 }
 
+export function watchCommentChance(mood = {}) {
+  const energy = Number(mood.energy ?? 0.5)
+  const social = Number(mood.social ?? 0.5)
+  const valence = Number(mood.valence ?? 0)
+  const irritation = Number(mood.irritation ?? 0)
+  const boredom = Number(mood.boredom ?? 0.3)
+  return Math.max(0.05, Math.min(0.95, 0.55 + energy * 0.2 + social * 0.15 + valence * 0.1 + boredom * 0.05 - irritation * 0.35))
+}
+
 export function moodCause(classification = {}) {
   switch (classification.intent) {
     case 'owner': return '主人来找你了'

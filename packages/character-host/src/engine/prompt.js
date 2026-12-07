@@ -25,6 +25,16 @@ export function composeReplyPrompt({ identity, state, relationship, memories = [
   return blocks.join('\n\n')
 }
 
+export function composeWatchPrompt({ state, video, boundaries = '' }) {
+  return [
+    `[当前状态]\n${state}`,
+    `[刚看的视频]\n${String(video ?? '').slice(0, 2400)}`,
+    '[场景]\n这是视频的公开评论区。你要决定要不要发一条自己的顶楼评论，不是回复别人。',
+    '[任务]\n如果你真的有想说的，写一条顶楼评论；没有就 skip。只输出 JSON：{"action":"reply|skip","text":"...","reason":"..."}',
+    `[平台边界]\n${boundaries || DEFAULT_BOUNDARIES}`
+  ].join('\n\n')
+}
+
 export function parsePlainReply(raw) {
   let text = String(raw ?? '').trim()
   const fence = /^```(?:json|text)?\s*([\s\S]*?)\s*```$/i.exec(text)

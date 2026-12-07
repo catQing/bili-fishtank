@@ -5,7 +5,12 @@ export const DEFAULT_CONFIG = {
   sessionId: 'xiaojingyu-yuexi-v4',
   legacySessionId: 'xiaojingyu-yuexi-v3',
   userSessionPrefix: 'yuexi',
+  ownerChatSessionId: 'yuexi-owner',
+  watchSessionId: 'yuexi-watch',
+  ownerWorkspaceTitle: 'YueXi',
+  commentWorkspaceTitle: "YueXi's comment section",
   sessionCwd: paths.work,
+  commentSessionCwd: paths.comments,
   sessionMode: 'split',
   agentPreset: 'yuexi',
   modelProvider: 'google',
@@ -26,13 +31,14 @@ export const DEFAULT_CONFIG = {
   ingestMs: 120000,
   tickMs: 600000,
   sessionTimeoutMs: 120000,
-  maxReplyPrompts: 2,
+  maxReplyPrompts: 200,
+  maxReplyEvents: 200,
   dailyMax: 1,
   proactive: true,
   browseEnabled: true,
   browseMs: 3600000,
-  autonomousRepliesPerDay: 5,
-  autonomousReplyGapMs: 1800000,
+  autonomousRepliesPerDay: 200,
+  autonomousReplyGapMs: 300000,
   shareEnabled: true,
   shareChannel: 'both',
   shareDailyMax: 3,
@@ -61,10 +67,11 @@ const NUMBER_KEYS = {
   ingestMs: [30000, 3600000],
   tickMs: [60000, 3600000],
   sessionTimeoutMs: [10000, 600000],
-  maxReplyPrompts: [0, 10],
+  maxReplyPrompts: [0, 200],
+  maxReplyEvents: [1, 500],
   dailyMax: [1, 10],
   browseMs: [60000, 86400000],
-  autonomousRepliesPerDay: [0, 50],
+  autonomousRepliesPerDay: [0, 200],
   autonomousReplyGapMs: [0, 86400000],
   memoryExtractMs: [60000, 86400000],
   memoryExtractUsers: [1, 10],
@@ -116,11 +123,16 @@ export function sanitizeConfigPatch(input, current = DEFAULT_CONFIG) {
     if (!['split', 'legacy'].includes(input.sessionMode)) errors.push('sessionMode 必须是 split/legacy')
     else next.sessionMode = input.sessionMode
   }
-  for (const key of ['agentPreset', 'modelProvider', 'model', 'userSessionPrefix']) {
+  for (const key of ['agentPreset', 'modelProvider', 'model', 'userSessionPrefix', 'ownerChatSessionId', 'watchSessionId', 'ownerWorkspaceTitle', 'commentWorkspaceTitle']) {
     if (input[key] === undefined) continue
     const value = String(input[key]).trim()
     if (value !== '' && value.length <= 128) next[key] = value
     else errors.push(`${key} 不能为空且不能超过 128 字符`)
+  }
+  if (input.commentSessionCwd !== undefined) {
+    const value = String(input.commentSessionCwd).trim()
+    if (value !== '' && value.length <= 1024) next.commentSessionCwd = value
+    else errors.push('commentSessionCwd 不能为空且不能超过 1024 字符')
   }
   if (input.ownerName !== undefined) {
     const value = String(input.ownerName).trim()
@@ -183,6 +195,7 @@ export function readConfig(file = paths.config) {
     tickMs: Number.isInteger(value.tickMs) ? value.tickMs : DEFAULT_CONFIG.tickMs,
     sessionTimeoutMs: Number.isInteger(value.sessionTimeoutMs) ? value.sessionTimeoutMs : DEFAULT_CONFIG.sessionTimeoutMs,
     maxReplyPrompts: Number.isInteger(value.maxReplyPrompts) ? value.maxReplyPrompts : DEFAULT_CONFIG.maxReplyPrompts,
+    maxReplyEvents: Number.isInteger(value.maxReplyEvents) ? value.maxReplyEvents : DEFAULT_CONFIG.maxReplyEvents,
     dailyMax: Number.isInteger(value.dailyMax) ? value.dailyMax : DEFAULT_CONFIG.dailyMax,
     browseMs: Number.isInteger(value.browseMs) ? value.browseMs : DEFAULT_CONFIG.browseMs,
     autonomousRepliesPerDay: Number.isInteger(value.autonomousRepliesPerDay) ? value.autonomousRepliesPerDay : DEFAULT_CONFIG.autonomousRepliesPerDay,
@@ -204,6 +217,11 @@ export function readConfig(file = paths.config) {
     sessionId: ['her', 'bili-whale', 'xiaojingyu-yuexi', 'xiaojingyu-yuexi-v2', 'xiaojingyu-yuexi-v3'].includes(value.sessionId) || !value.sessionId ? DEFAULT_CONFIG.sessionId : String(value.sessionId),
     legacySessionId: String(value.legacySessionId || DEFAULT_CONFIG.legacySessionId),
     userSessionPrefix: String(value.userSessionPrefix || DEFAULT_CONFIG.userSessionPrefix),
+    ownerChatSessionId: String(value.ownerChatSessionId || DEFAULT_CONFIG.ownerChatSessionId),
+    watchSessionId: String(value.watchSessionId || DEFAULT_CONFIG.watchSessionId),
+    ownerWorkspaceTitle: String(value.ownerWorkspaceTitle || DEFAULT_CONFIG.ownerWorkspaceTitle),
+    commentWorkspaceTitle: String(value.commentWorkspaceTitle || DEFAULT_CONFIG.commentWorkspaceTitle),
+    commentSessionCwd: String(value.commentSessionCwd || DEFAULT_CONFIG.commentSessionCwd),
     sessionMode: value.sessionMode === 'legacy' ? 'legacy' : DEFAULT_CONFIG.sessionMode,
     agentPreset: String(value.agentPreset || DEFAULT_CONFIG.agentPreset),
     modelProvider: String(value.modelProvider || DEFAULT_CONFIG.modelProvider),

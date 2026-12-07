@@ -23,7 +23,7 @@ test('sanitizeConfigPatch rejects invalid fields instead of writing them', () =>
   const result = sanitizeConfigPatch({
     ownerUid: 'abc',
     watchBvids: ['not-a-bvid'],
-    maxReplyPrompts: 99
+    maxReplyPrompts: 999
   })
   assert.equal(result.ok, false)
   assert.equal(result.errors.length, 3)
@@ -38,6 +38,13 @@ test('session routing defaults to the clean split path', () => {
   assert.equal(DEFAULT_CONFIG.dmReplyDailyMaxPerUser, 5)
   assert.equal(DEFAULT_CONFIG.maxDmAgeMs, 600000)
   assert.equal(DEFAULT_CONFIG.maxCommentAgeMs, 21600000)
+  assert.equal(DEFAULT_CONFIG.ownerChatSessionId, 'yuexi-owner')
+  assert.equal(DEFAULT_CONFIG.watchSessionId, 'yuexi-watch')
+  assert.match(DEFAULT_CONFIG.sessionCwd, /YueXi$/)
+  assert.match(DEFAULT_CONFIG.commentSessionCwd, /YueXi\-comments$/)
+  assert.equal(DEFAULT_CONFIG.maxReplyPrompts, 200)
+  assert.equal(DEFAULT_CONFIG.maxReplyEvents, 200)
+  assert.equal(DEFAULT_CONFIG.autonomousRepliesPerDay, 200)
   assert.equal(DEFAULT_CONFIG.modelProvider, 'google')
   assert.equal(DEFAULT_CONFIG.model, 'gemini-3.5-flash-lite')
 })

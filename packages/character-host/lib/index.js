@@ -289,6 +289,24 @@ export function apply(ctx, options = {}) {
   const ownerSessionId = sessionMode === 'legacy'
     ? config.legacySessionId
     : ownerChatSessionId
+  if (sessionMode === 'split' && typeof workspaceController?.create === 'function') {
+    void (async () => {
+      try {
+        const owner = await workspaceController.create({ path: ownerCwd })
+        const ownerId = owner?.workspace?.workspaceId
+        if (ownerId && typeof workspaceController.rename === 'function') {
+          await workspaceController.rename({ workspaceId: ownerId, title: ownerWorkspaceTitle })
+        }
+        const comments = await workspaceController.create({ path: commentCwd })
+        const commentId = comments?.workspace?.workspaceId
+        if (commentId && typeof workspaceController.rename === 'function') {
+          await workspaceController.rename({ workspaceId: commentId, title: commentWorkspaceTitle })
+        }
+      } catch (error) {
+        logger('[character-host] 工作区初始化失败', { error: String(error?.message ?? error) })
+      }
+    })()
+  }
 
   const legacyPromptText = [
     '[角色系统设定]',

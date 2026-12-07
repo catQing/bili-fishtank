@@ -266,6 +266,7 @@ test('pipeline replies to non-owner DMs', async () => {
     inbox: memoryInbox([event({
       eventId: 'e4',
       type: 'dm.received',
+      occurredAt: '2026-12-06T01:59:30+08:00',
       target: { kind: 'dm', oid: '10001', type: 1 },
       payload: { text: '晚安' }
     })]),
@@ -294,6 +295,7 @@ test('pipeline respects the per-UID daily DM cap', async () => {
     inbox: memoryInbox([event({
       eventId: 'e4cap',
       type: 'dm.received',
+      occurredAt: '2026-12-06T01:59:30+08:00',
       target: { kind: 'dm', oid: '10001', type: 1 },
       payload: { text: '在吗' }
     })]),
@@ -310,6 +312,30 @@ test('pipeline respects the per-UID daily DM cap', async () => {
   assert.equal(result.users['10001'].dmRepliesToday, 5)
 })
 
+test('pipeline drops a stale DM backlog without replying', async () => {
+  let prompts = 0
+  const result = await processInbox({
+    inbox: memoryInbox([event({
+      eventId: 'stale-dm',
+      type: 'dm.received',
+      occurredAt: '2026-12-06T01:40:00+08:00',
+      target: { kind: 'dm', oid: '10001', type: 1 },
+      payload: { text: '很久以前的旧消息' }
+    })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => { prompts += 1; return '{"action":"reply","text":"不该回","reason":"x"}' } },
+    dispatcher: { sendDm: async () => ({ ok: true }) },
+    config,
+    now: NOW,
+    random: () => 0
+  })
+
+  assert.equal(prompts, 0)
+  assert.equal(result.replies, 0)
+  assert.equal(result.life.handledEvents.includes('stale-dm'), true)
+})
+
 test('split DM uses the UID session with a plain private prompt', async () => {
   let prompt = ''
   let seenUid = ''
@@ -318,6 +344,7 @@ test('split DM uses the UID session with a plain private prompt', async () => {
     inbox: memoryInbox([event({
       eventId: 'e11',
       type: 'dm.received',
+      occurredAt: '2026-12-06T01:59:30+08:00',
       actor: { uid: '10001' },
       target: { kind: 'dm', oid: '10001', type: 1 },
       payload: { text: '在吗' }
@@ -391,6 +418,7 @@ test('pipeline replies to the owner over DM', async () => {
     inbox: memoryInbox([event({
       eventId: 'e10',
       type: 'dm.received',
+      occurredAt: '2026-12-06T01:59:30+08:00',
       target: { kind: 'dm', oid: '10001', type: 1 },
       payload: { text: '晚安' }
     })]),

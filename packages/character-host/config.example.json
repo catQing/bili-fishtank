@@ -35,6 +35,8 @@
   "dmReplyEnabled": true,
   "dmReplyDailyMax": 30,
   "dmReplyDailyMaxPerUser": 5,
+  "maxDmAgeMs": 600000,
+  "maxCommentAgeMs": 21600000,
   "logEnabled": false,
   "dmPushEnabled": false,
   "ownerName": "",

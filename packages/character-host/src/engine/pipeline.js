@@ -133,6 +133,16 @@ export async function processInbox({
     }
 
     const isDm = event.target?.kind === 'dm'
+    const occurredAt = Date.parse(event.occurredAt)
+    const maxAge = isDm
+      ? Number(config.maxDmAgeMs ?? 600000)
+      : Number(config.maxCommentAgeMs ?? 21600000)
+    if (Number.isFinite(occurredAt) && now - occurredAt > maxAge) {
+      remember(event.eventId)
+      processed += 1
+      persist?.(state)
+      continue
+    }
     if (isDm) {
       const day = SHANGHAI_DAY.format(new Date(now))
       if (state.life.dmDay !== day) {

@@ -20,6 +20,8 @@ export const DEFAULT_CONFIG = {
   dmPushEnabled: false,
   dmReplyDailyMax: 30,
   dmReplyDailyMaxPerUser: 5,
+  maxDmAgeMs: 600000,
+  maxCommentAgeMs: 21600000,
   dmSessions: 5,
   ingestMs: 120000,
   tickMs: 600000,
@@ -73,6 +75,8 @@ const NUMBER_KEYS = {
   dmSessions: [1, 20],
   dmReplyDailyMax: [0, 100],
   dmReplyDailyMaxPerUser: [0, 100],
+  maxDmAgeMs: [60000, 86400000],
+  maxCommentAgeMs: [60000, 604800000],
   shareDailyMax: [0, 20],
   shareGapMs: [60000, 86400000]
 }
@@ -192,6 +196,8 @@ export function readConfig(file = paths.config) {
     memeLearnMs: Number.isInteger(value.memeLearnMs) ? value.memeLearnMs : DEFAULT_CONFIG.memeLearnMs,
     dmReplyDailyMax: Number.isInteger(value.dmReplyDailyMax) ? value.dmReplyDailyMax : DEFAULT_CONFIG.dmReplyDailyMax,
     dmReplyDailyMaxPerUser: Number.isInteger(value.dmReplyDailyMaxPerUser) ? value.dmReplyDailyMaxPerUser : DEFAULT_CONFIG.dmReplyDailyMaxPerUser,
+    maxDmAgeMs: Number.isInteger(value.maxDmAgeMs) ? value.maxDmAgeMs : DEFAULT_CONFIG.maxDmAgeMs,
+    maxCommentAgeMs: Number.isInteger(value.maxCommentAgeMs) ? value.maxCommentAgeMs : DEFAULT_CONFIG.maxCommentAgeMs,
     shareDailyMax: Number.isInteger(value.shareDailyMax) ? value.shareDailyMax : DEFAULT_CONFIG.shareDailyMax,
     shareGapMs: Number.isInteger(value.shareGapMs) ? value.shareGapMs : DEFAULT_CONFIG.shareGapMs,
     shareChannel: ['dm', 'comment', 'both'].includes(value.shareChannel) ? value.shareChannel : DEFAULT_CONFIG.shareChannel,

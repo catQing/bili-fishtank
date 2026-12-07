@@ -1,4 +1,5 @@
 import { memeCandidates } from './candidates.js'
+import { memeNoteFor } from './notes.js'
 
 const DEFAULT_TTL_MS = 6 * 3600 * 1000
 const NULL_TTL_MS = 10 * 60 * 1000
@@ -122,8 +123,18 @@ export function createMemeLookup({
     }
     const best = mergeRows(rows)[0] ?? null
     if (best) {
-      best.meaning = String(best.meaning ?? '').slice(0, 500)
-      best.usage = String(best.usage ?? '').slice(0, 200)
+      const note = memeNoteFor(best.term)
+      if (note) {
+        if (note.meaning) best.meaning = note.meaning
+        if (note.tone) best.tone = note.tone
+        if (note.usage) best.usage = note.usage
+      }
+      const clip = (value, max) => {
+        const text = String(value ?? '')
+        return text.length > max ? `${text.slice(0, max - 1)}…` : text
+      }
+      best.meaning = clip(best.meaning, 280)
+      best.usage = clip(best.usage, 120)
       if (best.usage && best.meaning.includes(best.usage)) best.usage = ''
       best.aliases = best.aliases.slice(0, 3)
       best.tags = best.tags.slice(0, 5)

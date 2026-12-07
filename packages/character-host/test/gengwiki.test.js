@@ -4,6 +4,7 @@ import { memeCandidates } from '../src/meme/candidates.js'
 import { createGengWikiSource } from '../src/meme/gengwiki.js'
 import { createCnmemeSource } from '../src/meme/cnmeme.js'
 import { createMemeLookup } from '../src/meme/lookup.js'
+import { memeNoteFor, formatMemeReference } from '../src/meme/notes.js'
 
 function response({ status = 200, payload, retryAfter } = {}) {
   const headers = new Map()
@@ -38,6 +39,17 @@ test('meme candidates include a meme nested inside a sentence and skip stop word
   const candidates = memeCandidates('你这扎啤小鱼')
   assert.ok(candidates.includes('扎啤'))
   assert.ok(!memeCandidates('你好吗').includes('你好'))
+})
+
+test('curated 扎啤 note keeps the friendly-teasing tone and X建国 usage', () => {
+  const note = memeNoteFor('扎啤')
+  assert.match(note.meaning, /灭霸校园/)
+  assert.match(note.tone, /关系好/)
+  assert.match(note.usage, /X建国/)
+  const line = formatMemeReference({ term: '扎啤', ...note, sources: ['gengwiki', 'cnmeme'] })
+  assert.match(line, /不是字面脏话/)
+  assert.match(line, /关系好的人之间互相打趣/)
+  assert.match(line, /gengwiki \+ cnmeme/)
 })
 
 test('gengwiki source normalizes and sends a bearer token', async () => {
@@ -80,8 +92,9 @@ test('lookup queries both sources and merges the same term', async () => {
   const row = await wiki.lookupText('你这扎啤小鱼')
   assert.equal(row.term, '扎啤')
   assert.deepEqual(row.sources.sort(), ['cnmeme', 'gengwiki'])
-  assert.equal(row.meaning, 'sb的意思')
-  assert.equal(row.usage, '有人犯傻 犯蠢')
+  assert.match(row.meaning, /灭霸校园/)
+  assert.match(row.tone, /关系好/)
+  assert.match(row.usage, /X建国/)
   assert.ok(calls.includes('你这扎啤小鱼'))
   assert.ok(calls.includes('扎啤'))
 })

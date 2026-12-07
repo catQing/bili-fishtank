@@ -35,7 +35,9 @@ import { memeInferencePrompt, parseMemeInference } from '../src/meme/mine.js'
 import { memeContext } from '../src/meme/inject.js'
 import { createGengWikiSource } from '../src/meme/gengwiki.js'
 import { createCnmemeSource } from '../src/meme/cnmeme.js'
+import { createMemewikiSource } from '../src/meme/memewiki.js'
 import { createMemeLookup } from '../src/meme/lookup.js'
+import { formatMemeReference } from '../src/meme/notes.js'
 import { createUpdateChecker } from '../src/engine/update-check.js'
 import { installUpdate } from '../src/engine/self-update.js'
 import { pickVideo, parseInterests } from '../src/engine/interest.js'
@@ -391,6 +393,7 @@ export function apply(ctx, options = {}) {
   const memeStore = createMemeStore(paths.memes)
   const memeWiki = createMemeLookup({
     sources: [
+      createMemewikiSource(),
       createGengWikiSource({ apiKey: process.env.GENGWIKI_API_KEY || config.gengwikiApiKey || '' }),
       createCnmemeSource()
     ]
@@ -532,11 +535,11 @@ export function apply(ctx, options = {}) {
       const prompt = composeReplyPrompt({
         identity: config.identity,
         state: `${describeMood(life.mood, life.moodCause)}；地点：${life.location ?? '鱼缸角落'}`,
-        relationship: formatRelationship(profile),
+        relationship: config.ownerName
+          ? `${formatRelationship(profile)}；你叫他「${config.ownerName}」`
+          : formatRelationship(profile),
         memories: [],
-        memes: wikiMeme
-          ? [`「${wikiMeme.term}」：${wikiMeme.meaning}${wikiMeme.usage ? `；用法：${wikiMeme.usage}` : ''}（${(wikiMeme.sources ?? ['梗wiki']).join(' + ')} 参考）`]
-          : [],
+        memes: wikiMeme ? [formatMemeReference(wikiMeme)] : [],
         recent: formatDialogue(profile.dialogue).split('\n').filter(Boolean),
         message,
         omitIdentity: sessionMode === 'split',

@@ -8,6 +8,7 @@ import { recallMemories } from '../memory/notes.js'
 import { driftMood, applyMoodImpact } from './mood.js'
 import { isQuietHours } from './night-plan.js'
 import { describeMood, moodCause, formatRelationship, formatMemory, formatDialogue, rememberDialogue } from './expression.js'
+import { formatMemeReference } from '../meme/notes.js'
 
 const SHANGHAI_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' })
 
@@ -222,14 +223,16 @@ export async function processInbox({
     }
     const memeLines = [
       ...activeMemes.map((meme) => `「${meme.term}」：${meme.meaning}`),
-      ...(wikiMeme
-        ? [`「${wikiMeme.term}」：${wikiMeme.meaning}${wikiMeme.usage ? `；用法：${wikiMeme.usage}` : ''}（${(wikiMeme.sources ?? ['梗wiki']).join(' + ')} 参考）`]
-        : [])
+      ...(wikiMeme ? [formatMemeReference(wikiMeme)] : [])
     ]
+    const ownerName = String(config.ownerName ?? '').trim()
+    const relationship = classification.intent === 'owner' && ownerName
+      ? `${relationshipFor(profile)}；你叫他「${ownerName}」`
+      : relationshipFor(profile)
     const prompt = composeReplyPrompt({
       identity: config.identity,
       state: stateLine(state.life),
-      relationship: relationshipFor(profile),
+      relationship,
       memories: recalled.map(formatMemory),
       memes: memeLines,
       recent,

@@ -31,7 +31,9 @@ import { embedTexts, rerank } from '../src/memory/embedding.js'
 import { retrieveMemories } from '../src/memory/retrieve.js'
 import { createMemeStore } from '../src/meme/store.js'
 import { statisticalCandidates } from '../src/meme/filter.js'
-import { memeInferencePrompt, parseMemeInference } from '../src/meme/mine.js'
+import { memeInferencePrompt, parseMemeInference, videoMemeCandidatePrompt, parseMemeCandidateTerms } from '../src/meme/mine.js'
+import { autoReview } from '../src/meme/review.js'
+import { createMemeVectorSource } from '../src/meme/vector.js'
 import { memeContext } from '../src/meme/inject.js'
 import { createGengWikiSource } from '../src/meme/gengwiki.js'
 import { createCnmemeSource } from '../src/meme/cnmeme.js'
@@ -396,15 +398,23 @@ export function apply(ctx, options = {}) {
   const memoryStore = createMemoryStore(paths.memories)
   const memeStore = createMemeStore(paths.memes)
   const yuexiMemeStore = createYuexiMemeStore(options.memeDbFile ?? paths.yuexiMemes)
+  let apiKey = config.siliconflowApiKey
+  // 梗知识库的向量检索（RAG）：查梗时把整句话 embedding 后找语义相近的梗（谐音/变体也能命中）
+  const memeVectorSearch = createMemeVectorSource({
+    store: yuexiMemeStore,
+    embed: (texts) => embedTexts(texts, { apiKey }),
+    minSimilarity: 0.55,
+    limit: 5
+  })
   const memeWiki = createMemeLookup({
     sources: [
       createMemewikiSource(),
       createGengWikiSource({ apiKey: process.env.GENGWIKI_API_KEY || config.gengwikiApiKey || '' }),
       createCnmemeSource(),
       yuexiMemeStore
-    ]
+    ],
+    vectorSearch: memeVectorSearch
   })
-  let apiKey = config.siliconflowApiKey
   let vectorStorePromise = apiKey ? openVectorStore(paths.vectors) : null
   let warnedVector = false
 
@@ -975,7 +985,7 @@ export function apply(ctx, options = {}) {
     if (now - (life.lastMemoryExtractAt ?? 0) < config.memoryExtractMs) return
     const cutoff = life.lastMemoryExtractAt ?? 0
     const events = (await inbox.pending())
-      .filter((event) => Date.parse(event.occurredAt) > cutoff)
+      .filter((event) => Date.parse(event.receivedAt ?? event.occurredAt) > cutoff)
       .slice(-30)
     const sourceEvents = events
       .map((event) => ({ id: event.eventId, text: event.payload?.text ?? '', uid: String(event.actor?.uid ?? '') }))
@@ -1053,7 +1063,7 @@ export function apply(ctx, options = {}) {
     const scope = config.diaryScope
     const cutoff = life.lastDiaryAt ?? 0
     const events = (await inbox.pending())
-      .filter((event) => Date.parse(event.occurredAt) > cutoff)
+      .filter((event) => Date.parse(event.receivedAt ?? event.occurredAt) > cutoff)
       .slice(-50)
     const sources = events
       .filter((event) => event.type === 'comment.received' || (scope === 'private' && event.type === 'dm.received'))
@@ -1076,44 +1086,158 @@ export function apply(ctx, options = {}) {
     writeJsonAtomic(paths.life, life)
   }
 
+  function memeEmbeddingText(row) {
+    return [row?.term, row?.meaning, row?.usage]
+      .filter((part) => String(part ?? '').trim() !== '')
+      .join('｜')
+      .slice(0, 1000)
+  }
+
+  const embeddingQueue = []
+  let embeddingRunning = false
+  function queueMemeEmbedding(rows) {
+    for (const row of rows ?? []) {
+      if (!row?.term) continue
+      if (!embeddingQueue.some((item) => item.term === row.term)) embeddingQueue.push(row)
+    }
+    if (embeddingRunning) return
+    embeddingRunning = true
+    void (async () => {
+      try {
+        while (embeddingQueue.length > 0) {
+          const batch = embeddingQueue.splice(0, 8)
+          if (!apiKey) break
+          try {
+            const vectors = await embedTexts(batch.map((row) => memeEmbeddingText(row)), { apiKey })
+            for (let i = 0; i < batch.length; i += 1) {
+              if (Array.isArray(vectors?.[i])) yuexiMemeStore.setEmbedding(batch[i].term, vectors[i])
+            }
+          } catch (error) {
+            logger(`[character-host] 梗向量生成失败: ${String(error?.message ?? error).slice(0, 120)}`)
+          }
+        }
+      } finally {
+        embeddingRunning = false
+      }
+    })()
+  }
+
+  // 查到的梗回写知识库（记来源、保留别名），并排队生成 embedding 供 RAG 使用
+  function rememberLookupMeme(meme) {
+    const term = String(meme?.term ?? '').trim()
+    if (term === '') return null
+    const existing = yuexiMemeStore.get(term)
+    if (existing) return existing
+    const saved = yuexiMemeStore.learn({
+      ...meme,
+      term,
+      status: 'approved',
+      riskLevel: meme.riskLevel ?? 'low',
+      sources: [...new Set([...(meme.sources ?? []), 'wiki'])]
+    })
+    if (saved) queueMemeEmbedding([saved])
+    return saved
+  }
+
   async function maybeLearnMemes(now) {
     if (config.memeEnabled === false) return
     if (now - (life.lastMemeLearnAt ?? 0) < config.memeLearnMs) return
-    const cutoff = life.lastMemeLearnAt ?? 0
+    // 2026-12-16：之前用 occurredAt（评论发布时间）跟上次学习时间比——热评都是旧评论 → 永远学不到。
+    // 改成看「最近 24 小时收到（receivedAt）」的评论语料，再靠已学/已试集合去重。
+    const cutoff = now - 24 * 3600 * 1000
     const events = (await inbox.pending())
-      .filter((event) => event.type === 'comment.received' && Date.parse(event.occurredAt) > cutoff)
-      .slice(-100)
+      .filter((event) => event.type === 'comment.received'
+        && Date.parse(event.receivedAt ?? event.occurredAt ?? 0) > cutoff)
+      .slice(-200)
     const comments = events
-      .map((event) => ({ uid: String(event.actor?.uid ?? ''), text: event.payload?.text ?? '' }))
+      .map((event) => ({ uid: String(event.actor?.uid ?? ''), text: String(event.payload?.text ?? '') }))
       .filter((comment) => comment.text.trim() !== '')
-    if (comments.length === 0) {
-      life.lastMemeLearnAt = now
-      writeJsonAtomic(paths.life, life)
-      return
+    const watched = life.lastWatched && now - (life.lastWatched.watchedAt ?? 0) < 24 * 3600 * 1000
+      ? life.lastWatched
+      : null
+
+    const known = new Set(yuexiMemeStore.allTitles().map((term) => String(term).toLowerCase()))
+    const tried = new Set((life.memeTriedTerms ?? []).map((term) => String(term).toLowerCase()))
+    const candidates = []
+    const seen = new Set()
+    const push = (term) => {
+      const value = String(term ?? '').trim()
+      if (value.length < 2 || value.length > 12) return
+      const key = value.toLowerCase()
+      if (known.has(key) || tried.has(key) || seen.has(key)) return
+      seen.add(key)
+      candidates.push(value)
     }
 
-    const existing = new Set((await memeStore.list()).map((meme) => meme.term))
-    const candidates = statisticalCandidates(comments, { minFrequency: 3, minUsers: 2 })
-      .filter((candidate) => !existing.has(candidate.term))
-      .slice(0, 2)
-
-    for (const candidate of candidates) {
-      const contexts = comments.filter((comment) => comment.text.includes(candidate.term)).map((comment) => comment.text)
-      const response = await promptTask(memeInferencePrompt(candidate.term, contexts))
-      const parsed = parseMemeInference(await extractText(response))
-      if (parsed.ok && parsed.value.is_meme === true) {
-        await memeStore.upsert({
-          term: candidate.term,
-          meaning: parsed.value.meaning,
-          usage: parsed.value.usage,
-          riskLevel: parsed.value.riskLevel,
-          confidence: parsed.value.confidence,
-          sourceEventIds: events
-            .filter((event) => String(event.payload?.text ?? '').includes(candidate.term))
-            .map((event) => event.eventId)
-        }, now)
+    if (comments.length > 0) {
+      for (const row of statisticalCandidates(comments, { minFrequency: 2, minUsers: 2 })) push(row.term)
+    }
+    // 从视频（标题/简介/字幕）让模型挑候选梗词
+    if (watched && candidates.length < 6) {
+      const videoText = [watched.title, watched.desc, String(watched.transcript ?? '').slice(0, 2000), String(watched.summary ?? '').slice(0, 1200)]
+        .filter((part) => String(part ?? '').trim() !== '')
+        .join('\n')
+      if (videoText.trim() !== '') {
+        try {
+          const response = await promptTask(videoMemeCandidatePrompt({
+            title: watched.title ?? '',
+            text: videoText,
+            comments: comments.slice(-20).map((comment) => comment.text)
+          }))
+          const parsed = parseMemeCandidateTerms(await extractText(response))
+          if (parsed.ok) for (const term of parsed.terms) push(term)
+        } catch {}
       }
     }
+
+    const picked = candidates.slice(0, 5)
+    const learned = []
+    for (const term of picked) {
+      tried.add(term.toLowerCase())
+      const contexts = comments.filter((comment) => comment.text.includes(term)).map((comment) => comment.text).slice(0, 8)
+      let row = null
+      let source = 'wiki'
+      try { row = await memeWiki.lookupText(term, { vector: false }) } catch {}
+      if (!row) {
+        source = 'llm'
+        try {
+          const response = await promptTask(memeInferencePrompt(term, contexts))
+          const parsed = parseMemeInference(await extractText(response))
+          if (parsed.ok && parsed.value.is_meme === true) {
+            row = {
+              term,
+              meaning: parsed.value.meaning,
+              usage: parsed.value.usage ?? '',
+              riskLevel: parsed.value.riskLevel,
+              confidence: parsed.value.confidence,
+              status: autoReview(parsed.value).status
+            }
+          }
+        } catch {}
+      }
+      if (!row) continue
+      const saved = yuexiMemeStore.learn({
+        ...row,
+        term: String(row.term ?? term),
+        status: row.status ?? 'approved',
+        sources: [...new Set([...(row.sources ?? []), source])],
+        sourceVideo: row.sourceVideo ?? (watched ? { bvid: watched.bvid ?? '', title: watched.title ?? '' } : null),
+        sourceEventIds: events.filter((event) => String(event.payload?.text ?? '').includes(term)).map((event) => event.eventId)
+      }, now)
+      if (saved) learned.push(saved)
+    }
+    if (learned.length > 0) {
+      logger('[character-host] 学梗', { terms: learned.map((row) => row.term) })
+      queueMemeEmbedding(learned)
+    }
+    // 给还没向量的已批准梗回填 embedding（RAG 用；每次最多 10 条）
+    try {
+      const missing = yuexiMemeStore.approved(100)
+        .filter((row) => !yuexiMemeStore.withEmbedding(row.term))
+        .slice(0, 10)
+      if (missing.length > 0) queueMemeEmbedding(missing)
+    } catch {}
+    life.memeTriedTerms = [...new Set([...(life.memeTriedTerms ?? []), ...picked])].slice(-300)
     life.lastMemeLearnAt = now
     writeJsonAtomic(paths.life, life)
   }
@@ -1208,7 +1332,8 @@ export function apply(ctx, options = {}) {
       })
       logger('[character-host] poll', { trigger, ...polled })
 
-      const [memories, memes] = await Promise.all([memoryStore.list(), memeStore.list()])
+      const [memories, legacyMemes] = await Promise.all([memoryStore.list(), memeStore.list()])
+      const memes = [...legacyMemes, ...yuexiMemeStore.approved(50)]
       const result = await processInbox({
         inbox,
         life,
@@ -1223,6 +1348,7 @@ export function apply(ctx, options = {}) {
         memes,
         lookupMeme: memeWiki.lookupText,
         onMemeUsed: (meme) => yuexiMemeStore.record(meme),
+        onMemeLookup: rememberLookupMeme,
         memoryRecall,
         maxPrompts: config.maxReplyPrompts,
         maxEvents: config.maxReplyEvents,
@@ -1268,8 +1394,8 @@ export function apply(ctx, options = {}) {
       const plan = planWake({ now, mood: life.mood })
       if (plan.action !== 'wake') return
 
-      const [memories, memes] = await Promise.all([memoryStore.list(), memeStore.list()])
-      const memeLines = memeContext(memes)
+      const [memories, legacyMemes] = await Promise.all([memoryStore.list(), memeStore.list()])
+      const memeLines = memeContext([...legacyMemes, ...yuexiMemeStore.approved(50)])
       const watched = life.lastWatched && now - (life.lastWatched.watchedAt ?? 0) < 12 * 3600000
         ? life.lastWatched
         : null

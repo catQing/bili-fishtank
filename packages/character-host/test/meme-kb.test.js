@@ -1,0 +1,160 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { createYuexiMemeStore, cosineSimilarity } from '../src/meme/yueximeme.js'
+import { createMemeVectorSource } from '../src/meme/vector.js'
+import { createMemeLookup } from '../src/meme/lookup.js'
+import { parseMemeCandidateTerms, videoMemeCandidatePrompt } from '../src/meme/mine.js'
+
+function tempDb() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fishtank-memekb-'))
+  return path.join(dir, 'yueximeme.db')
+}
+
+test('old yueximeme.db migrates: new columns are added without losing rows', () => {
+  const file = tempDb()
+  const db = new DatabaseSync(file)
+  db.exec(`CREATE TABLE memes (
+    title TEXT PRIMARY KEY, slug TEXT, meaning TEXT NOT NULL DEFAULT '', usage TEXT NOT NULL DEFAULT '',
+    tone TEXT NOT NULL DEFAULT '', aliases TEXT NOT NULL DEFAULT '[]', keywords TEXT NOT NULL DEFAULT '[]',
+    tags TEXT NOT NULL DEFAULT '[]', sources TEXT NOT NULL DEFAULT '[]', heat INTEGER, cover_url TEXT,
+    source_video_bvid TEXT, source_video_title TEXT, urls TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, used_count INTEGER NOT NULL DEFAULT 0, last_used_at TEXT
+  )`)
+  db.prepare("INSERT INTO memes (title, meaning, created_at, updated_at, used_count) VALUES ('旧梗', '老数据', '2026-12-07T00:00:00Z', '2026-12-07T00:00:00Z', 3)").run()
+  db.close()
+
+  const store = createYuexiMemeStore(file)
+  const row = store.get('旧梗')
+  assert.equal(row.term, '旧梗')
+  assert.equal(row.meaning, '老数据')
+  assert.equal(row.usedCount, 3)
+  assert.equal(row.status, 'approved')
+  assert.equal(row.riskLevel, 'low')
+  assert.deepEqual(row.sourceEventIds, [])
+})
+
+test('learn upserts by term, keeps usedCount, and approved() only returns approved rows', () => {
+  const store = createYuexiMemeStore(tempDb())
+  const learned = store.learn({
+    term: '啥鱼',
+    meaning: '「傻鱼」的谐音，调侃用',
+    usage: '被叫的人可以自嘲或回怼',
+    aliases: ['傻鱼'],
+    sources: ['gengwiki'],
+    status: 'approved',
+    confidence: 0.9,
+    sourceEventIds: ['e1']
+  })
+  assert.equal(learned.term, '啥鱼')
+  assert.equal(learned.usedCount, 0)
+  assert.equal(learned.status, 'approved')
+
+  store.learn({ term: '待审梗', meaning: 'x', status: 'pending' })
+  const approved = store.approved(10)
+  assert.deepEqual(approved.map((row) => row.term), ['啥鱼'])
+
+  // 用一次之后 usedCount 加一，learn 再更新不会覆盖 usedCount
+  store.record({ term: '啥鱼', meaning: '「傻鱼」的谐音，调侃用' })
+  store.learn({ term: '啥鱼', meaning: '修订后的含义', status: 'approved', aliases: ['啥鱼鱼'], sources: ['llm'] })
+  const after = store.get('啥鱼')
+  assert.equal(after.usedCount, 1)
+  assert.equal(after.meaning, '修订后的含义')
+  assert.deepEqual(after.aliases, ['傻鱼', '啥鱼鱼'])
+  assert.ok(after.sources.includes('gengwiki') && after.sources.includes('llm'))
+})
+
+test('embeddings can be stored and searched by cosine similarity', () => {
+  const store = createYuexiMemeStore(tempDb())
+  store.learn({ term: '啥鱼', meaning: '「傻鱼」的谐音', status: 'approved' })
+  store.learn({ term: '扎啤', meaning: '灭霸校园二创里的谐音调侃', status: 'approved' })
+  store.learn({ term: '没向量', meaning: 'x', status: 'approved' })
+  assert.equal(store.setEmbedding('啥鱼', [1, 0, 0]), true)
+  assert.equal(store.setEmbedding('扎啤', [0, 1, 0]), true)
+  assert.equal(store.setEmbedding('不存在', [1, 0, 0]), false)
+  assert.deepEqual(store.withEmbedding('啥鱼'), [1, 0, 0])
+
+  const rows = store.searchByVector([0.9, 0.1, 0], { limit: 5, minSimilarity: 0.5 })
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].term, '啥鱼')
+  assert.ok(rows[0].similarity > 0.9)
+})
+
+test('cosineSimilarity handles zero vectors', () => {
+  assert.equal(cosineSimilarity([0, 0], [1, 0]), 0)
+  assert.equal(cosineSimilarity([1, 0], [1, 0]), 1)
+})
+
+test('createMemeVectorSource embeds the query once and marks matchKind', async () => {
+  const calls = []
+  const store = {
+    searchByVector(vector, opts) {
+      calls.push({ vector, opts })
+      return [{ term: '啥鱼', meaning: '傻鱼谐音', similarity: 0.88, status: 'approved' }]
+    }
+  }
+  const source = createMemeVectorSource({
+    store,
+    embed: async (texts) => { calls.push({ embedded: texts }); return [[1, 0]] },
+    minSimilarity: 0.6,
+    limit: 3
+  })
+  const rows = await source('你这傻鱼')
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].term, '啥鱼')
+  assert.equal(rows[0].matchKind, 'vector')
+  assert.deepEqual(calls[0].embedded, ['你这傻鱼'])
+  assert.equal(calls[1].opts.minSimilarity, 0.6)
+  assert.equal(calls[1].opts.limit, 3)
+})
+
+test('createMemeVectorSource returns [] when embed fails or is missing', async () => {
+  const store = { searchByVector: () => [{ term: 'x' }] }
+  const failing = createMemeVectorSource({ store, embed: async () => { throw new Error('net') } })
+  assert.deepEqual(await failing('hi'), [])
+  assert.equal(createMemeVectorSource({ store, embed: null }), null)
+})
+
+test('lookup merges vector hits when no lexical source matches, but prefers lexical term hits', async () => {
+  const vectorRows = [{ term: '啥鱼', meaning: '「傻鱼」的谐音', similarity: 0.9, status: 'approved', sources: ['yueximeme'] }]
+  const lookup = createMemeLookup({
+    sources: [],
+    vectorSearch: async () => vectorRows
+  })
+  const hit = await lookup.lookupText('你这傻鱼，是不是看不到我')
+  assert.equal(hit.term, '啥鱼')
+  assert.equal(hit.matchedBy, 'vector')
+
+  const lexical = createMemeLookup({
+    sources: [{
+      name: 'fake',
+      search: async () => ({ ok: true, rows: [{ term: '傻鱼', meaning: '字面命中', source: 'fake', aliases: [], tags: [], keywords: [] }] })
+    }],
+    vectorSearch: async () => vectorRows
+  })
+  const both = await lexical.lookupText('你这傻鱼')
+  assert.equal(both.term, '傻鱼')
+  assert.equal(both.matchedBy, 'term')
+})
+
+test('lookupText with vector:false skips the vector search', async () => {
+  let calls = 0
+  const lookup = createMemeLookup({
+    sources: [],
+    vectorSearch: async () => { calls += 1; return [] }
+  })
+  assert.equal(await lookup.lookupText('啥鱼', { vector: false }), null)
+  assert.equal(calls, 0)
+})
+
+test('video meme candidate prompt parses a term list', () => {
+  const prompt = videoMemeCandidatePrompt({ title: '标题', text: '字幕节选', comments: ['热评一'] })
+  assert.match(prompt, /只输出 JSON/)
+  assert.match(prompt, /标题/)
+  assert.deepEqual(parseMemeCandidateTerms('```json\n{"terms":["啥鱼","扎啤","x"]}\n```').terms, ['啥鱼', '扎啤'])
+  assert.equal(parseMemeCandidateTerms('not json').ok, false)
+  assert.equal(parseMemeCandidateTerms('{"terms":"x"}').ok, false)
+})

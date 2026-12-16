@@ -17,7 +17,15 @@ function relevance(row, text) {
   return null
 }
 
+const MATCH_RANK = { term: 4, alias: 3, keyword: 2, vector: 1 }
+
 function score(row, matchedBy) {
+  if (matchedBy === 'vector') {
+    // 语义命中：字面没对上，但向量相似；分数落在 keyword 档附近
+    const sim = Math.max(0, Math.min(1, Number(row.similarity ?? 0)))
+    const sourceBonus = (row.sources?.length ?? 1) * 10
+    return 40 + sim * 40 + sourceBonus + Math.min(20, Number(row.heat ?? 0) / 1000)
+  }
   const base = matchedBy === 'term' ? 100 : matchedBy === 'alias' ? 60 : 30
   const sourceBonus = (row.sources?.length ?? 1) * 20
   const heat = Number(row.heat ?? 0) / 1000
@@ -63,7 +71,7 @@ function mergeRows(rows) {
       usage,
       updatedAt,
       heat,
-      matchedBy: existing.matchedBy === 'term' || matchedBy === 'term' ? 'term' : existing.matchedBy,
+      matchedBy: (MATCH_RANK[matchedBy] ?? 0) > (MATCH_RANK[existing.matchedBy] ?? 0) ? matchedBy : existing.matchedBy,
       sources,
       urls: unique([...existing.urls, ...(row.url ? [row.url] : [])]),
       aliases,
@@ -77,6 +85,7 @@ function mergeRows(rows) {
 
 export function createMemeLookup({
   sources = [],
+  vectorSearch = null,
   ttlMs = DEFAULT_TTL_MS,
   maxCandidates = 3,
   queryLimit = 5,
@@ -94,10 +103,13 @@ export function createMemeLookup({
     return result
   }
 
-  async function lookupText(text) {
+  async function lookupText(text, { vector = true } = {}) {
     const value = String(text ?? '').trim()
-    if (value === '' || sources.length === 0) return null
-    const cached = textCache.get(value)
+    if (value === '') return null
+    const useVector = vector === true && typeof vectorSearch === 'function'
+    if (sources.length === 0 && !useVector) return null
+    const useCache = vector !== false
+    const cached = useCache ? textCache.get(value) : null
     if (cached) {
       const ttl = cached.row ? ttlMs : NULL_TTL_MS
       if (now() - cached.at < ttl) return cached.row
@@ -110,7 +122,13 @@ export function createMemeLookup({
         tasks.push({ query, source, promise: searchOne(source, query) })
       }
     }
-    const settled = await Promise.allSettled(tasks.map((task) => task.promise))
+    const semanticPromise = useVector
+      ? Promise.resolve().then(() => vectorSearch(value)).catch(() => [])
+      : Promise.resolve([])
+    const [settled, semantic] = await Promise.all([
+      Promise.allSettled(tasks.map((task) => task.promise)),
+      semanticPromise
+    ])
     const rows = []
     for (let i = 0; i < settled.length; i += 1) {
       const result = settled[i].status === 'fulfilled' ? settled[i].value : null
@@ -120,6 +138,10 @@ export function createMemeLookup({
         if (!matchedBy) continue
         rows.push({ row, matchedBy })
       }
+    }
+    for (const row of semantic ?? []) {
+      if (!row || typeof row !== 'object' || !row.term) continue
+      rows.push({ row: { ...row, sources: row.sources ?? ['yueximeme'] }, matchedBy: 'vector' })
     }
     const best = mergeRows(rows)[0] ?? null
     if (best) {
@@ -140,7 +162,7 @@ export function createMemeLookup({
       best.aliases = best.aliases.slice(0, 3)
       best.tags = best.tags.slice(0, 5)
     }
-    textCache.set(value, { at: now(), row: best })
+    if (useCache) textCache.set(value, { at: now(), row: best })
     return best
   }
 

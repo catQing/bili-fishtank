@@ -65,6 +65,7 @@ export async function processInbox({
   memes = [],
   lookupMeme = null,
   onMemeUsed = null,
+  onMemeLookup = null,
   memoryRecall = null,
   random = Math.random,
   maxPrompts = 3,
@@ -210,7 +211,11 @@ export async function processInbox({
       && !activeMemes.some((meme) => messageText.includes(meme.term))) {
       try {
         wikiMeme = await lookupMeme(messageText)
-        if (wikiMeme) logger('[character-host] 查梗', { term: wikiMeme.term, heat: wikiMeme.heat, source: 'gengwiki' })
+        if (wikiMeme) {
+          logger('[character-host] 查梗', { term: wikiMeme.term, heat: wikiMeme.heat, sources: wikiMeme.sources ?? [] })
+          // 查到的梗回写知识库（回写失败不影响回复）
+          try { onMemeLookup?.(wikiMeme) } catch {}
+        }
       } catch {}
     }
     const memeLines = [

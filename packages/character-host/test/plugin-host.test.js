@@ -59,7 +59,8 @@ test('plugin wires schedulers, settings API, and cleanup', () => {
     '/bili-fishtank/auth/qr/status',
     '/bili-fishtank/config',
     '/bili-fishtank/pause',
-    '/bili-fishtank/resume'
+    '/bili-fishtank/resume',
+    '/bili-fishtank/life/wake'
   ])
   for (const dispose of disposers) dispose()
 })

@@ -38,6 +38,8 @@ import { createMemeVectorSource } from '../src/meme/vector.js'
 import { fuzzyMemeMatches } from '../src/meme/fuzzy.js'
 import { normalizeDrives, advanceDrives, applyDriveAction, narrateDrives, driveWants } from '../src/life/drives.js'
 import { computeDailyQuotas } from '../src/life/quotas.js'
+import { runLifeTurn } from '../src/life/loop.js'
+import { buildLifePrompt } from '../src/life/prompt.js'
 import { memeContext } from '../src/meme/inject.js'
 import { createGengWikiSource } from '../src/meme/gengwiki.js'
 import { createCnmemeSource } from '../src/meme/cnmeme.js'
@@ -170,6 +172,11 @@ export function apply(ctx, options = {}) {
     drivesAt: 0,
     recentActions: [],
     lastLifeActionAt: 0,
+    intentions: [],
+    lastLifeWakeAt: 0,
+    lastLifeReview: '',
+    lastLifeReviewDay: '',
+    lastLifeReviewAt: 0,
     handledEvents: [],
     paused: false
   }
@@ -587,6 +594,9 @@ export function apply(ctx, options = {}) {
           quotas: computeDailyQuotas({ life, config, today: todayInShanghai(Date.now()), dayOf: todayInShanghai }),
           recentActions: (life.recentActions ?? []).slice(-12).reverse(),
           lastLifeActionAt: life.lastLifeActionAt ?? 0,
+          intentions: (life.intentions ?? []).filter((item) => item && item.done !== true).slice(-5),
+          lastLifeWakeAt: life.lastLifeWakeAt ?? 0,
+          lastLifeReview: life.lastLifeReview ?? '',
           lifeLoop: {
             enabled: config.lifeLoopEnabled === true,
             heartbeatMs: config.lifeHeartbeatMs,
@@ -769,6 +779,17 @@ export function apply(ctx, options = {}) {
         sendJson(res, 200, { ok: true, data: { paused: life.paused } })
       })
     }
+
+    register('/bili-fishtank/life/wake', async (req, res) => {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
+      if (!sameSite(req)) return sendJson(res, 403, { ok: false, message: 'untrusted origin' })
+      if (config.lifeLoopEnabled !== true) return sendJson(res, 409, { ok: false, message: '生活循环还没开启（先在配置里打开 lifeLoopEnabled）' })
+      await runLifeLoop({ wake: 'manual' })
+      sendJson(res, 200, {
+        ok: true,
+        data: { wakeAt: life.lastLifeWakeAt ?? 0, actions: (life.recentActions ?? []).slice(-3) }
+      })
+    })
   }
   registerApi()
 
@@ -920,6 +941,7 @@ export function apply(ctx, options = {}) {
 
   let warnedBrowse = false
   async function maybeBrowse(now) {
+    if (config.lifeLoopEnabled === true) return
     if (config.browseEnabled === false || !runBili) return
     if (now - (life.lastBrowseAt ?? 0) < config.browseMs) return
     const result = await runBili(['popular', '--ps', '20'])
@@ -1016,6 +1038,7 @@ export function apply(ctx, options = {}) {
   }
 
   async function maybeShare(now) {
+    if (config.lifeLoopEnabled === true) return
     if (config.shareEnabled === false || !dispatcher) return
     const video = life.lastWatched
     if (!video?.bvid || !video?.aid) return
@@ -1164,6 +1187,7 @@ export function apply(ctx, options = {}) {
   }
 
   async function maybeWriteDiary(now) {
+    if (config.lifeLoopEnabled === true) return
     if (config.diaryEnabled === false) return
     if (now - (life.lastDiaryAt ?? 0) < config.diaryMs) return
     const scope = config.diaryScope
@@ -1257,7 +1281,398 @@ export function apply(ctx, options = {}) {
     return saved
   }
 
+  // ===== 生活循环（P1–P4）：模型在心跳/驱力催促下用工具自己决定做什么 =====
+
+  function lifeError(code, message, extra = {}) {
+    return { ok: false, code, message, ...extra }
+  }
+
+  function lifeQuotasNow() {
+    return computeDailyQuotas({ life, config, today: todayInShanghai(Date.now()), dayOf: todayInShanghai })
+  }
+
+  function dueIntentions(now = Date.now()) {
+    return (life.intentions ?? [])
+      .filter((item) => item && item.done !== true && Number(item.at) <= now + 30 * 60000 && now - Number(item.at) <= 6 * 3600000)
+      .slice(-5)
+  }
+
+  function settleIntentions(now = Date.now()) {
+    let changed = false
+    life.intentions = (life.intentions ?? []).map((item) => {
+      if (item && item.done !== true && Number(item.at) <= now) {
+        changed = true
+        return { ...item, done: true, doneAt: now }
+      }
+      return item
+    })
+    return changed
+  }
+
+  function createLifeTools(now) {
+    const viewOf = () => (life.lastWatched?.bvid ? { bvid: life.lastWatched.bvid, aid: life.lastWatched.aid ?? null, title: life.lastWatched.title ?? '' } : null)
+
+    const execute = async (tool, args = {}) => {
+      const at = Date.now()
+      const day = todayInShanghai(at)
+      switch (tool) {
+        case 'idle': {
+          const reason = String(args.reason ?? '').trim() || '没什么想做的'
+          noteAction('idle', reason.slice(0, 60), at)
+          return { ok: true, idle: true, reason }
+        }
+        case 'bili_state': {
+          return {
+            ok: true,
+            time: new Date(at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }),
+            drives: normalizeDrives(life.drives),
+            narration: narrateDrives(life.drives),
+            quotas: lifeQuotasNow(),
+            watching: viewOf()
+          }
+        }
+        case 'bili_browse': {
+          if (!runBili) return lifeError('DISABLED', '没有可用的 bili CLI')
+          const limit = Math.min(20, Math.max(1, Number(args.limit) || 10))
+          const result = await runBili(['popular', '--ps', String(limit)])
+          if (!result?.ok || !Array.isArray(result.data?.videos)) return lifeError('BILI_ERROR', String(result?.message ?? '读取热门失败'))
+          const videos = result.data.videos.slice(0, 10).map((v) => ({
+            bvid: v.bvid, title: String(v.title ?? '').slice(0, 60), category: v.category, desc: String(v.desc ?? '').slice(0, 50)
+          }))
+          noteAction('browse', `${videos.length} 条`, at)
+          return { ok: true, videos }
+        }
+        case 'bili_watch': {
+          const bvid = String(args.bvid ?? '').trim()
+          if (!/^BV[0-9A-Za-z]{10}$/.test(bvid)) return lifeError('BAD_ARGS', 'bvid 不合法')
+          if (!runBili) return lifeError('DISABLED', '没有可用的 bili CLI')
+          const result = await runBili(['watch', bvid, '--max-chars', '3000', '--comments', '3', '--visual', '--frames', '6'])
+          if (!result?.ok || !result.data) return lifeError('BILI_ERROR', String(result?.message ?? 'watch 失败'))
+          const watched = result.data
+          const video = {
+            bvid,
+            aid: watched.video?.aid ?? null,
+            title: String(watched.video?.title ?? ''),
+            desc: String(watched.video?.desc ?? ''),
+            category: String(watched.video?.category ?? '')
+          }
+          const summary = buildWatchSummary(video, watched)
+          life.lastWatched = {
+            ...video,
+            summary,
+            transcript: watched?.subtitle?.text ?? '',
+            visual: watched?.visual?.description ?? '',
+            topComments: watched?.comments ?? [],
+            watchedAt: at
+          }
+          life.watchedHistory = [...(life.watchedHistory ?? []), bvid].slice(-30)
+          life.watchedLog = [...(life.watchedLog ?? []), {
+            bvid, title: video.title, category: video.category, desc: video.desc, summary: summary.slice(0, 500), watchedAt: at
+          }].slice(-50)
+          noteAction('watch', `《${video.title}》`, at)
+          let meme = null
+          try {
+            const query = [video.title, String(video.desc ?? '').slice(0, 120)].filter(Boolean).join(' ').trim()
+            const found = query !== '' ? await memeWiki.lookupText(query) : null
+            if (found) {
+              meme = formatMemeReference(found)
+              try { rememberLookupMeme(found) } catch {}
+            }
+          } catch {}
+          return {
+            ok: true,
+            bvid,
+            title: video.title,
+            summary: summary.slice(0, 1600),
+            comments: (watched.comments ?? []).slice(0, 3).map((row) => String(row?.text ?? '').slice(0, 120)),
+            meme
+          }
+        }
+        case 'bili_comments': {
+          const bvid = String(args.bvid ?? '').trim()
+          if (!/^BV[0-9A-Za-z]{10}$/.test(bvid)) return lifeError('BAD_ARGS', 'bvid 不合法')
+          if (!runBili) return lifeError('DISABLED', '没有可用的 bili CLI')
+          const limit = Math.min(20, Math.max(1, Number(args.limit) || 8))
+          const result = await runBili(['comments', bvid, '--sort', 'hot', '--ps', String(limit), '--pn', '1'])
+          if (!result?.ok) return lifeError('BILI_ERROR', String(result?.message ?? '读评论失败'))
+          const comments = (result.data?.events ?? [])
+            .map((event) => String(event?.payload?.text ?? '').slice(0, 160))
+            .filter(Boolean)
+            .slice(0, limit)
+          noteAction('read_comments', `${comments.length} 条`, at)
+          return { ok: true, comments }
+        }
+        case 'meme_search': {
+          const text = String(args.text ?? '').trim()
+          if (text === '') return lifeError('BAD_ARGS', 'text 不能为空')
+          const found = await memeWiki.lookupText(text)
+          if (!found) return { ok: true, found: false, message: '没查到这条梗' }
+          try { rememberLookupMeme(found) } catch {}
+          return {
+            ok: true,
+            found: true,
+            term: found.term,
+            meaning: String(found.meaning ?? '').slice(0, 200),
+            usage: String(found.usage ?? '').slice(0, 120),
+            aliases: (found.aliases ?? []).slice(0, 3),
+            matchedBy: found.matchedBy ?? null
+          }
+        }
+        case 'memory_recall': {
+          const query = String(args.query ?? '').trim()
+          if (query === '') return lifeError('BAD_ARGS', 'query 不能为空')
+          const uid = args.uid !== undefined && String(args.uid).trim() !== '' ? String(args.uid).trim() : String(config.ownerUid ?? '')
+          const rows = await memoryRecall(uid, query)
+          return { ok: true, memories: (rows ?? []).slice(0, 5).map((row) => ({ type: row.type ?? 'episodic', text: String(row.text ?? '').slice(0, 160) })) }
+        }
+        case 'diary_read': {
+          const limit = Math.min(5, Math.max(1, Number(args.limit) || 2))
+          const file = config.diaryScope === 'public' ? paths.diaryPublic : paths.diaryPrivate
+          let text = ''
+          try { if (fs.existsSync(file)) text = fs.readFileSync(file, 'utf8') } catch {}
+          const entries = text.split(/\n(?=## )/).map((part) => part.trim()).filter(Boolean).slice(-limit).map((part) => part.slice(0, 600))
+          return { ok: true, entries }
+        }
+        case 'bili_comment': {
+          const text = String(args.text ?? '').trim()
+          if (text === '' || text.length > 300) return lifeError('BAD_ARGS', '评论正文必须在 1-300 字之间')
+          if (!dispatcher) return lifeError('DISABLED', '没有可用的评论发送器')
+          const video = life.lastWatched
+          if (!video?.bvid || !video?.aid) return lifeError('NO_VIDEO', '你还没看视频——先用 bili_watch 看一个')
+          const quotas = lifeQuotasNow()
+          if (quotas.comments.used >= quotas.comments.max) return lifeError('DAILY_LIMIT', `今天的主动评论额度用完了（${quotas.comments.used}/${quotas.comments.max}），明天 0 点重置`)
+          const gap = Number(config.autonomousReplyGapMs ?? 300000)
+          const wait = gap - (at - (life.lastAutonomousReplyAt ?? 0))
+          if (wait > 0) return lifeError('COOLDOWN', `刚评论过，还要等 ${Math.ceil(wait / 60000)} 分钟`, { retryAfterMs: wait })
+          if ((life.commentBvids ?? []).includes(video.bvid)) return lifeError('ALREADY_COMMENTED', '这个视频你已经评论过了')
+          const result = await dispatcher.sendComment({ oid: String(video.aid), bvid: video.bvid, message: text, root: '0', parent: '0', type: 1 })
+          if (!result?.ok) return lifeError(result?.code ?? 'SEND_FAILED', String(result?.message ?? '发送失败'))
+          if (life.engagementDay !== day) { life.engagementDay = day; life.autonomousRepliesToday = 0 }
+          life.autonomousRepliesToday = (life.autonomousRepliesToday ?? 0) + 1
+          life.lastAutonomousReplyAt = at
+          life.commentBvids = [...(life.commentBvids ?? []), video.bvid].slice(-100)
+          noteAction('comment', text.slice(0, 30), at)
+          logger('[character-host] 生活循环发了顶楼评论', { bvid: video.bvid, chars: text.length })
+          return { ok: true, sent: true }
+        }
+        case 'bili_share': {
+          const text = String(args.text ?? '').trim()
+          if (text === '' || text.length > 1000) return lifeError('BAD_ARGS', '分享文案必须在 1-1000 字之间')
+          if (config.shareEnabled === false || !dispatcher) return lifeError('DISABLED', '分享功能已关闭')
+          const video = life.lastWatched
+          if (!video?.bvid || !video?.aid) return lifeError('NO_VIDEO', '你还没看视频——先用 bili_watch 看一个')
+          if ((life.sharedBvids ?? []).includes(video.bvid)) return lifeError('ALREADY_SHARED', '这个视频已经分享过了')
+          if (life.shareDay !== day) { life.shareDay = day; life.shareCount = 0 }
+          const max = Number(config.shareDailyMax ?? 6)
+          if ((life.shareCount ?? 0) >= max) return lifeError('DAILY_LIMIT', `今天的分享额度用完了（${life.shareCount}/${max}），明天 0 点重置`)
+          const gap = Number(config.shareGapMs ?? 3600000)
+          const wait = gap - (at - (life.lastShareAt ?? 0))
+          if (wait > 0) return lifeError('COOLDOWN', `刚分享过，还要等 ${Math.ceil(wait / 60000)} 分钟`, { retryAfterMs: wait })
+          const configured = config.shareChannel ?? 'dm'
+          const wanted = ['dm', 'comment'].includes(args.channel) ? args.channel : ''
+          const channel = configured === 'both' ? (wanted || 'dm') : configured
+          let sent = null
+          if (channel === 'dm') {
+            const owner = String(config.ownerUid ?? '')
+            if (!owner) return lifeError('NO_OWNER', '还没有配置主人的 UID，不能私信分享')
+            let finalText = withVideoLink(text, video.bvid)
+            if (finalText.length > 300) {
+              const url = `https://www.bilibili.com/video/${video.bvid}`
+              finalText = `${text.slice(0, Math.max(1, 299 - url.length))}\n${url}`
+            }
+            sent = await dispatcher.sendDm({ toUid: owner, message: finalText })
+          } else {
+            if ((life.commentBvids ?? []).includes(video.bvid)) return lifeError('ALREADY_COMMENTED', '这个视频你已经评论过了，评论区分享会重复')
+            const name = await resolveOwnerName()
+            const finalText = withOwnerMention(text, name)
+            sent = await dispatcher.sendComment({ oid: String(video.aid), bvid: video.bvid, message: finalText, type: 1 })
+          }
+          if (!sent?.ok) return lifeError(sent?.code ?? 'SEND_FAILED', String(sent?.message ?? '发送失败'))
+          life.shareCount = (life.shareCount ?? 0) + 1
+          life.lastShareAt = at
+          life.sharedBvids = [...(life.sharedBvids ?? []), video.bvid].slice(-100)
+          noteAction('share', channel, at)
+          logger('[character-host] 生活循环分享了视频', { bvid: video.bvid, channel })
+          return { ok: true, channel }
+        }
+        case 'bili_post_dynamic': {
+          const text = String(args.text ?? '').trim()
+          if (text === '' || text.length > 1000) return lifeError('BAD_ARGS', '动态正文必须在 1-1000 字之间')
+          if (config.proactive === false || !dispatcher) return lifeError('DISABLED', '主动动态已关闭')
+          if (life.postsDay !== day) { life.postsDay = day; life.postsToday = 0 }
+          const max = Number(config.dailyMax ?? 1)
+          if ((life.postsToday ?? 0) >= max) return lifeError('DAILY_LIMIT', `今天已经发过动态了（${life.postsToday}/${max}）`)
+          if (!canPostDynamic({ now: at, lastPostAt: life.lastPostAt, postsToday: life.postsToday, dailyMax: max })) {
+            return lifeError('COOLDOWN', '离上一次动态太近了（至少 3 小时）')
+          }
+          const sent = await dispatcher.postDynamic({ text })
+          if (!sent?.ok) return lifeError(sent?.code ?? 'SEND_FAILED', String(sent?.message ?? '发送失败'))
+          life.postsToday = (life.postsToday ?? 0) + 1
+          life.lastPostAt = at
+          life.dailyPublicActions = (life.dailyPublicActions ?? 0) + 1
+          noteAction('dynamic', '', at)
+          logger('[character-host] 生活循环发了动态', { chars: text.length })
+          return { ok: true, posted: true }
+        }
+        case 'diary_write': {
+          const text = String(args.text ?? '').trim()
+          if (text.length < 30 || text.length > 1000) return lifeError('BAD_ARGS', '日记正文必须在 30-1000 字之间')
+          const quotas = lifeQuotasNow()
+          if (quotas.diaries.used >= quotas.diaries.max) return lifeError('DAILY_LIMIT', `今天的日记额度用完了（${quotas.diaries.used}/${quotas.diaries.max}）`)
+          const file = config.diaryScope === 'public' ? paths.diaryPublic : paths.diaryPrivate
+          appendDiary(file, { date: day, text })
+          noteAction('diary', '', at)
+          logger('[character-host] 生活循环写了日记', { chars: text.length })
+          return { ok: true }
+        }
+        case 'remember': {
+          const text = String(args.text ?? '').trim()
+          if (text.length < 2 || text.length > 200) return lifeError('BAD_ARGS', '记忆内容必须在 2-200 字之间')
+          const types = ['fact', 'episodic', 'pattern', 'preference', 'commitment', 'boundary']
+          const type = types.includes(args.type) ? args.type : 'episodic'
+          const uid = args.uid !== undefined && String(args.uid).trim() !== '' ? String(args.uid).trim() : String(config.ownerUid ?? '')
+          const memory = makeMemory({ text, type, sourceEventIds: [], quotes: [], confidence: 0.7, importance: 0.5 }, { uid, now: at })
+          const added = await memoryStore.add(memory)
+          if (!added.added) return { ok: true, duplicate: true }
+          if (vectorStorePromise) {
+            try {
+              const [vector] = await embedTexts([memory.text], { apiKey })
+              const vectorStore = await vectorStorePromise
+              await vectorStore.upsert({
+                id: memory.id, vector, text: memory.text, uid: memory.uid, type: memory.type,
+                scene: memory.scope?.scenes ?? ['reply'], visibility: memory.scope?.visibility ?? 'private',
+                status: 'active', createdAt: memory.createdAt, importance: memory.importance
+              })
+            } catch (error) {
+              logger(`[character-host] 记忆向量写入失败: ${error?.message ?? error}`)
+            }
+          }
+          noteAction('remember', text.slice(0, 30), at)
+          return { ok: true, remembered: true }
+        }
+        case 'meme_learn': {
+          const term = String(args.term ?? '').trim()
+          if (term.length < 2 || term.length > 12) return lifeError('BAD_ARGS', 'term 长度必须 2-12 字')
+          const existing = yuexiMemeStore.get(term)
+          if (existing) return { ok: true, existed: true, term }
+          const meaning = String(args.meaning ?? '').trim()
+          const saved = yuexiMemeStore.learn({
+            term,
+            meaning,
+            usage: String(args.usage ?? '').trim(),
+            sources: ['life'],
+            status: meaning !== '' ? 'approved' : 'pending'
+          }, at)
+          if (saved) queueMemeEmbedding([saved])
+          noteAction('learn_meme', term, at)
+          return { ok: true, term, status: saved?.status ?? null }
+        }
+        case 'plan_reminder': {
+          const minutes = Number(args.minutes)
+          if (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440) return lifeError('BAD_ARGS', 'minutes 必须在 1-1440 之间')
+          const what = String(args.what ?? '').trim()
+          if (what === '' || what.length > 120) return lifeError('BAD_ARGS', 'what 必须在 1-120 字之间')
+          const entry = { id: `int_${Math.random().toString(36).slice(2, 10)}`, at: at + Math.round(minutes * 60000), what, done: false }
+          life.intentions = [...(life.intentions ?? []), entry].slice(-20)
+          return { ok: true, at: entry.at, what }
+        }
+        default:
+          return lifeError('UNKNOWN_TOOL', `没有这个工具：${tool}`)
+      }
+    }
+
+    void now
+    return { execute }
+  }
+
+  let lifeLoopRunning = false
+
+  function lifeQuietHours(now = Date.now()) {
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', hour12: false }).format(new Date(now)))
+    return hour >= 1 && hour < 8
+  }
+
+  async function runLifeLoop({ wake = 'heartbeat', now = Date.now() } = {}) {
+    if (config.lifeLoopEnabled !== true) return
+    if (lifeLoopRunning) return
+    if (refreshPause()) return
+    if (config.lifeNightQuiet !== false && lifeQuietHours(now)) return
+    lifeLoopRunning = true
+    try {
+      touchDrives(now)
+      const tools = createLifeTools(now)
+      const intentions = dueIntentions(now)
+      const memories = (await memoryStore.list())
+        .filter((memory) => memory.status === 'active')
+        .slice(-3)
+        .map((memory) => ({ type: memory.type, text: memory.text }))
+      const memes = memeContext(yuexiMemeStore.approved(20)).split('\n').filter(Boolean).slice(0, 3)
+      const base = {
+        identity: config.identity,
+        now,
+        wake,
+        drives: normalizeDrives(life.drives),
+        quotas: lifeQuotasNow(),
+        recentActions: (life.recentActions ?? []).slice(-6),
+        watched: life.lastWatched ? { bvid: life.lastWatched.bvid, title: life.lastWatched.title } : null,
+        intentions,
+        memories,
+        memes
+      }
+      const result = await runLifeTurn({
+        ask: async (prompt) => extractText(await promptTask(prompt)),
+        buildPrompt: ({ observations }) => buildLifePrompt({ ...base, observations }),
+        executeTool: tools.execute,
+        maxSteps: Number(config.lifeMaxToolCalls ?? 3)
+      })
+      settleIntentions(now)
+      life.lastLifeWakeAt = now
+      logger('[character-host] 生活循环', {
+        wake,
+        ok: result.ok,
+        steps: (result.steps ?? []).map((item) => `${item.tool}${item.result?.ok === false ? `(${item.result.code ?? 'ERR'})` : ''}`),
+        idle: result.idleReason ?? null,
+        reason: result.reason ?? null
+      })
+      writeJsonAtomic(paths.life, life)
+    } catch (error) {
+      logger(`[character-host] 生活循环失败: ${String(error?.message ?? error).slice(0, 160)}`)
+    } finally {
+      lifeLoopRunning = false
+    }
+  }
+
+  async function maybeLifeReview(now) {
+    if (config.lifeLoopEnabled !== true) return
+    const day = todayInShanghai(now)
+    if (life.lastLifeReviewDay === day) return
+    const actions = life.recentActions ?? []
+    life.lastLifeReviewDay = day
+    life.lastLifeReviewAt = now
+    if (actions.length === 0) {
+      writeJsonAtomic(paths.life, life)
+      return
+    }
+    try {
+      const prompt = [
+        '[今天的记录]',
+        JSON.stringify(actions.slice(-20).map((item) => ({ at: item.at, type: item.type, detail: item.detail }))),
+        '[任务]',
+        '用一两句话回顾今天自己做了什么、状态如何（第一人称，别写成报告）。只输出 JSON：{"summary":"..."}',
+        '[边界]',
+        '只根据上面的记录，不要编造。'
+      ].join('\n\n')
+      const parsed = JSON.parse(jsonSlice(extractText ? await extractText(await promptTask(prompt)) : ''))
+      if (parsed && typeof parsed.summary === 'string' && parsed.summary.trim() !== '') {
+        life.lastLifeReview = parsed.summary.trim().slice(0, 300)
+        logger('[character-host] 每日复盘', { summary: life.lastLifeReview })
+      }
+    } catch {}
+    writeJsonAtomic(paths.life, life)
+  }
+
   async function maybeLearnMemes(now) {
+    if (config.lifeLoopEnabled === true) return
     if (config.memeEnabled === false) return
     if (now - (life.lastMemeLearnAt ?? 0) < config.memeLearnMs) return
     // 2026-12-16：之前用 occurredAt（评论发布时间）跟上次学习时间比——热评都是旧评论 → 永远学不到。
@@ -1457,6 +1872,12 @@ export function apply(ctx, options = {}) {
     try {
       const tickNow = Date.now()
       const drivesTouched = touchDrives(tickNow)
+      if (config.lifeLoopEnabled === true && config.lifeDriveWakeEnabled !== false) {
+        const d = normalizeDrives(life.drives)
+        if ((d.boredom >= 0.6 || d.social >= 0.65) && tickNow - (life.lastLifeWakeAt ?? 0) >= 30 * 60000) {
+          void runLifeLoop({ wake: 'drive', now: tickNow })
+        }
+      }
       await maybeBrowse(tickNow)
       const uid = await resolveSelfUid()
       if (!uid) {
@@ -1511,6 +1932,7 @@ export function apply(ctx, options = {}) {
       await maybeWriteDiary(Date.now())
       await maybeLearnMemes(Date.now())
       await maybeRefineInterests(Date.now())
+      if (config.lifeLoopEnabled === true) await maybeLifeReview(Date.now())
       if (drivesTouched) writeJsonAtomic(paths.life, life)
     } finally {
       ingestRunning = false
@@ -1532,6 +1954,7 @@ export function apply(ctx, options = {}) {
       if (refreshPause() || config.proactive === false) return
       life.mood = driftMood(life.mood, { baseline: life.baseline, now })
       writeJsonAtomic(paths.life, life)
+      if (config.lifeLoopEnabled === true) return
       const day = todayInShanghai(now)
       if (life.postsDay !== day) {
         life.postsDay = day
@@ -1590,15 +2013,23 @@ export function apply(ctx, options = {}) {
     }
   })
 
+  const lifeLoopScheduler = createScheduler({
+    tickMs: Math.max(600000, Number(config.lifeHeartbeatMs) || 2700000),
+    onTick: () => {
+      runLifeLoop({ wake: 'heartbeat' }).catch((error) => logger(`[character-host] 生活循环失败: ${String(error?.message ?? error).slice(0, 160)}`))
+    }
+  })
   if (readers) {
     ingestScheduler.start()
   } else {
     logger('[character-host] 未配置 CLI 路径，事件轮询关闭')
   }
   proactiveScheduler.start()
+  if (config.lifeLoopEnabled === true) lifeLoopScheduler.start()
   ctx.effect?.(() => () => {
     ingestScheduler.stop()
     proactiveScheduler.stop()
+    lifeLoopScheduler.stop()
     void stopDmPush()
     if (typeof removeSessionEvents === 'function') removeSessionEvents()
     if (typeof removeAgentCreated === 'function') removeAgentCreated()

@@ -1,0 +1,54 @@
+/**
+ * 生活循环的「工具调用」协议（2026-12-16，P1）。
+ *
+ * 不走 DSH 原生 function-calling：让模型每步只输出一个 JSON：
+ *   {"tool":"bili_browse","args":{"limit":5},"reason":"有点无聊"}
+ *   {"tool":"idle","args":{"reason":"今天没什么想说的"}}
+ * 循环由 loop.js 的 runLifeTurn 驱动，执行器在 lib/index.js。
+ */
+
+export function lifeToolCatalog() {
+  return [
+    'bili_state — 看当前时间、驱力、今日额度、正在看的视频（无参数）',
+    'bili_browse {limit?} — 刷热门，返回若干视频（bvid/标题/分类）',
+    'bili_watch {bvid} — 看一个视频（字幕+画面+热评），它会变成"正在看的视频"',
+    'bili_comments {bvid, limit?} — 读某个视频的热门评论',
+    'meme_search {text} — 查梗（梗库/梗百科/RAG 向量/近音）',
+    'memory_recall {query, uid?} — 回忆相关长期记忆',
+    'diary_read {limit?} — 读最近的日记',
+    'bili_comment {text} — 在"正在看的视频"下发一条顶楼评论',
+    'bili_share {text, channel?} — 把正在看的视频分享给主人（channel: dm | comment）',
+    'bili_post_dynamic {text} — 发一条 B 站动态',
+    'diary_write {text} — 写一篇私人日记',
+    'remember {text, type?} — 记住一件事（type: fact|episodic|pattern|preference|commitment|boundary）',
+    'meme_learn {term, meaning?, usage?} — 把一个梗收进知识库',
+    'plan_reminder {minutes, what} — 过 N 分钟提醒自己一件事（1-1440）',
+    'idle {reason} — 这次什么都不做（必须说为什么）'
+  ].join('\n')
+}
+
+export function parseLifeToolDecision(raw) {
+  const text = String(raw ?? '')
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start === -1 || end <= start) return { ok: false, reason: 'invalid-json' }
+  let value
+  try {
+    value = JSON.parse(text.slice(start, end + 1))
+  } catch {
+    return { ok: false, reason: 'invalid-json' }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, reason: 'invalid-shape' }
+  const tool = typeof value.tool === 'string' && value.tool.trim() !== ''
+    ? value.tool.trim()
+    : (value.done === true ? 'idle' : '')
+  if (tool === '') return { ok: false, reason: 'missing-tool' }
+  const args = value.args && typeof value.args === 'object' && !Array.isArray(value.args) ? value.args : {}
+  const reason = typeof value.reason === 'string' ? value.reason.trim() : ''
+  if (tool === 'idle') {
+    const why = typeof args.reason === 'string' && args.reason.trim() !== '' ? args.reason.trim() : reason
+    if (why === '') return { ok: false, reason: 'missing-idle-reason' }
+    return { ok: true, kind: 'idle', tool: 'idle', args: { reason: why.slice(0, 120) }, reason: why.slice(0, 120) }
+  }
+  return { ok: true, kind: 'tool', tool, args, reason: reason.slice(0, 160) }
+}

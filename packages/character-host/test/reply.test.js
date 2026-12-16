@@ -137,6 +137,18 @@ test('watch prompt asks for a top-level comment, not a user reply', () => {
   assert.doesNotMatch(prompt, /\[最近对话\]/)
 })
 
+test('watch prompt carries meme context when the video mentions a known meme', () => {
+  const withMeme = composeWatchPrompt({
+    state: '还算平静',
+    video: '刚看了《测试视频》',
+    memes: ['「大肥鱼」：网友对 DeepSeek 的调侃称呼（gengwiki 参考）']
+  })
+  assert.match(withMeme, /\[热梗上下文\]/)
+  assert.match(withMeme, /大肥鱼/)
+  const withoutMeme = composeWatchPrompt({ state: '还算平静', video: '刚看了《测试视频》', memes: [] })
+  assert.doesNotMatch(withoutMeme, /\[热梗上下文\]/)
+})
+
 test('plain replies unwrap a fenced block or a legacy JSON decision', () => {
   assert.equal(parsePlainReply('嗯。'), '嗯。')
   assert.equal(parsePlainReply('```json\n{"action":"reply","text":"在呢","reason":"x"}\n```'), '在呢')

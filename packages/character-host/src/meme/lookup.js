@@ -29,7 +29,9 @@ function score(row, matchedBy) {
   const base = matchedBy === 'term' ? 100 : matchedBy === 'alias' ? 60 : 30
   const sourceBonus = (row.sources?.length ?? 1) * 20
   const heat = Number(row.heat ?? 0) / 1000
-  return base + sourceBonus + heat
+  // 反馈加分：被用过越多的梗排序越靠前（最多 +20）
+  const used = Math.min(20, Number(row.usedCount ?? 0) * 2)
+  return base + sourceBonus + heat + used
 }
 
 function mergeRows(rows) {

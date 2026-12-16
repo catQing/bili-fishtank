@@ -790,9 +790,23 @@ export function apply(ctx, options = {}) {
       logger('[character-host] 看视频后不想评论', { bvid: video.bvid, reason: 'mood' })
       return
     }
+    // 看视频发顶楼评论前也查一下梗（用标题 + 简介前 120 字去查，别把整段字幕丢给 wiki）
+    let watchMemeLine = ''
+    try {
+      const query = [video.title, String(video.desc ?? '').slice(0, 120)].filter(Boolean).join(' ').trim()
+      if (query !== '') {
+        const found = await memeWiki.lookupText(query)
+        if (found) {
+          watchMemeLine = formatMemeReference(found)
+          logger('[character-host] 看视频查梗', { term: found.term, matchedBy: found.matchedBy ?? null })
+          try { rememberLookupMeme(found) } catch {}
+        }
+      }
+    } catch {}
     const prompt = composeWatchPrompt({
       state: `${describeMood(life.mood, life.moodCause)}；地点：${life.location ?? '鱼缸角落'}`,
-      video: summary || `${video.title}\n${video.desc ?? ''}`
+      video: summary || `${video.title}\n${video.desc ?? ''}`,
+      memes: watchMemeLine ? [watchMemeLine] : []
     })
     try {
       const raw = await extractText(await watchSession.prompt(prompt))
@@ -1399,10 +1413,22 @@ export function apply(ctx, options = {}) {
       if (plan.action !== 'wake') return
 
       const [memories, legacyMemes] = await Promise.all([memoryStore.list(), memeStore.list()])
-      const memeLines = memeContext([...legacyMemes, ...yuexiMemeStore.approved(50)])
+      let memeLines = memeContext([...legacyMemes, ...yuexiMemeStore.approved(50)])
       const watched = life.lastWatched && now - (life.lastWatched.watchedAt ?? 0) < 12 * 3600000
         ? life.lastWatched
         : null
+      if (watched) {
+        // 主动动态也按"正在看的视频"查一次梗
+        try {
+          const query = [watched.title, String(watched.desc ?? '').slice(0, 120)].filter(Boolean).join(' ').trim()
+          const found = query !== '' ? await memeWiki.lookupText(query) : null
+          if (found) {
+            const line = formatMemeReference(found)
+            memeLines = memeLines ? `${memeLines}\n- ${line}` : `- ${line}`
+            try { rememberLookupMeme(found) } catch {}
+          }
+        } catch {}
+      }
       const response = await promptTask(buildProactivePrompt({
         identity: config.identity,
         kind: watched ? '观后感' : 'daily',

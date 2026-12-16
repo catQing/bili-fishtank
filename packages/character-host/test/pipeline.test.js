@@ -542,3 +542,52 @@ test('direct mentions use maxMentionAgeMs instead of maxCommentAgeMs', async () 
   })
   assert.equal(prompts, 1)
 })
+
+test('owner comment replies accept plain text from the owner chat session', async () => {
+  let prompt = ''
+  const sent = []
+  const result = await processInbox({
+    inbox: memoryInbox([event({ eventId: 'own1', actor: { uid: '9' }, payload: { text: '@\u5c0f\u9cb8\u9c7c\u6708\u6c50 \u8fd9\u671f\u795e\u4e86\u55b5', direct: true } })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => { throw new Error('legacy session must not be used') } },
+    sessionFor: (uid) => ({ prompt: async (value) => { prompt = value; return '\u55ef\uff0c\u55ef\uff0c\u6536\u5230\u4e86\u3002' } }),
+    mode: 'split',
+    dispatcher: { sendComment: async (input) => { sent.push(input); return { ok: true } } },
+    config: { ...config, ownerUid: '9' },
+    now: NOW,
+    random: () => 0.99
+  })
+  assert.equal(result.replies, 1)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].message, '\u55ef\uff0c\u55ef\uff0c\u6536\u5230\u4e86\u3002')
+  assert.equal(sent[0].oid, '117710809734696')
+  assert.match(prompt, /\[\u600e\u4e48\u56de\]/)
+  assert.doesNotMatch(prompt, /"action"/)
+})
+
+test('owner DM replies still accept plain text in split mode', async () => {
+  const sent = []
+  const result = await processInbox({
+    inbox: memoryInbox([event({
+      eventId: 'own2',
+      type: 'dm.received',
+      occurredAt: '2026-12-06T01:59:30+08:00',
+      actor: { uid: '9' },
+      target: { kind: 'dm', oid: '9', type: 1 },
+      payload: { text: 'hi' }
+    })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => { throw new Error('legacy session must not be used') } },
+    sessionFor: () => ({ prompt: async () => '\u55ef\u3002' }),
+    mode: 'split',
+    dispatcher: { sendDm: async (input) => { sent.push(input); return { ok: true } }, sendComment: async () => ({ ok: true }) },
+    config: { ...config, ownerUid: '9' },
+    now: NOW,
+    random: () => 0
+  })
+  assert.equal(result.replies, 1)
+  assert.equal(sent[0].toUid, '9')
+  assert.equal(sent[0].message, '\u55ef\u3002')
+})

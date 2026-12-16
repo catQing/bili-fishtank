@@ -234,6 +234,9 @@ export async function processInbox({
     const relationship = classification.intent === 'owner' && ownerName
       ? `${relationshipFor(profile)}；你叫他「${ownerName}」`
       : relationshipFor(profile)
+    // 主人的评论回复走的是 yuexi-owner 会话（和私信同一个聊天会话）：它按纯文本说话，
+    // 不会遵守 JSON 契约。所以 owner 的评论也按 plain 模式发 prompt 和解析（2026-12-16 修）。
+    const plainMode = split && (isDm || classification.intent === 'owner')
     const prompt = composeReplyPrompt({
       identity: config.identity,
       state: stateLine(state.life),
@@ -247,7 +250,7 @@ export async function processInbox({
       omitIdentity: split,
       omitStyle: split,
       omitRecent: split,
-      plain: split && isDm
+      plain: plainMode
     })
 
     let assistantText = ''
@@ -257,9 +260,9 @@ export async function processInbox({
       logger('[character-host] prompt sent', { eventId: event.eventId, uid, prompt, mode, dm: isDm })
       const raw = await extractText(await activeSession.prompt(prompt))
       logger('[character-host] model response', { eventId: event.eventId, uid, text: raw, mode: split ? (isDm ? 'dm' : 'comment') : 'legacy' })
-      if (split && isDm) {
+      if (plainMode) {
         assistantText = parsePlainReply(raw)
-        if (assistantText === '') logger('[character-host] 私信回复为空', { eventId: event.eventId })
+        if (assistantText === '') logger(isDm ? '[character-host] 私信回复为空' : '[character-host] 评论回复为空', { eventId: event.eventId })
       } else {
         const decision = parseReplyDecision(jsonSlice(raw))
         if (!decision.ok) {

@@ -210,31 +210,31 @@ test('owner messages bypass the mood-based quiet gate', async () => {
   assert.equal(prompts, 1)
 })
 
-test('autonomous comments are eligible when the video was just watched', async () => {
+test('autonomous hot comments no longer trigger proactive replies', async () => {
   let prompts = 0
   const life = initialLifeState()
   life.lastWatched = { bvid: 'BV1Mr1ezGEva', title: 'x', watchedAt: NOW }
   const result = await processInbox({
-    inbox: memoryInbox([event({ eventId: 'auto1', payload: { text: '这个视频真好看', autonomous: true } })]),
+    inbox: memoryInbox([event({ eventId: 'auto1', payload: { text: '\u8fd9\u4e2a\u89c6\u9891\u771f\u597d\u770b', autonomous: true } })]),
     life,
     users: {},
-    session: { prompt: async () => { prompts += 1; return '{"action":"skip","reason":"x"}' } },
-    dispatcher: null,
+    session: { prompt: async () => { prompts += 1; return '{"action":"reply","text":"x","reason":"x"}' } },
+    dispatcher: { sendComment: async () => ({ ok: true }) },
     config,
     now: NOW,
     random: () => 0
   })
-  assert.equal(prompts, 1)
-  assert.equal(result.life.autonomousRepliesToday, 1)
-  assert.equal(result.life.lastAutonomousReplyAt, NOW)
+  assert.equal(prompts, 0)
+  assert.equal(result.replies, 0)
+  assert.equal(result.life.handledEvents.includes('auto1'), true)
 })
 
-test('autonomous comments are ignored for a video that is no longer current', async () => {
+test('autonomous comments never reply even when the video is no longer current', async () => {
   let prompts = 0
   const life = initialLifeState()
   life.lastWatched = { bvid: 'BV_other', title: 'x', watchedAt: NOW }
   await processInbox({
-    inbox: memoryInbox([event({ eventId: 'auto2', payload: { text: '这个视频真好看', autonomous: true } })]),
+    inbox: memoryInbox([event({ eventId: 'auto2', payload: { text: '\u8fd9\u4e2a\u89c6\u9891\u771f\u597d\u770b', autonomous: true } })]),
     life,
     users: {},
     session: { prompt: async () => { prompts += 1; return '{"action":"skip","reason":"x"}' } },

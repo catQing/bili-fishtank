@@ -112,27 +112,14 @@ export async function processInbox({
     }
 
     const autonomous = event.payload?.autonomous === true
-    if (autonomous && classification.intent !== 'owner') {
-      const day = SHANGHAI_DAY.format(new Date(now))
-      if (state.life.engagementDay !== day) {
-        state.life.engagementDay = day
-        state.life.autonomousRepliesToday = 0
-      }
-      const watched = state.life.lastWatched
-      const fresh = watched
-        && event.target?.kind === 'video'
-        && watched.bvid === event.target.bvid
-        && now - (watched.watchedAt ?? 0) < 3 * 3600000
-      const cap = Number(config.autonomousRepliesPerDay ?? 5)
-      const gap = now - (state.life.lastAutonomousReplyAt ?? 0) < Number(config.autonomousReplyGapMs ?? 1800000)
-      if (!fresh || (state.life.autonomousRepliesToday ?? 0) >= cap || gap) {
-        remember(event.eventId)
-        processed += 1
-        persist?.(state)
-        continue
-      }
-      state.life.autonomousRepliesToday = (state.life.autonomousRepliesToday ?? 0) + 1
-      state.life.lastAutonomousReplyAt = now
+    if (autonomous) {
+      // 2026-12-16 主人要求：关掉「主动热评回复」。
+      // 看视频时顺手抓下来的热评（payload.autonomous）只当观察素材（日记/梗学习仍可用），
+      // 不再主动去评论或楼中楼回复。别人在她的评论下回复她 / @ 她走 msgfeed（payload.direct），不受影响。
+      remember(event.eventId)
+      processed += 1
+      persist?.(state)
+      continue
     }
 
     const isDm = event.target?.kind === 'dm'

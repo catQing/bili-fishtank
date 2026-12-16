@@ -30,7 +30,7 @@ import { openVectorStore } from '../src/memory/lance.js'
 import { embedTexts, rerank } from '../src/memory/embedding.js'
 import { retrieveMemories } from '../src/memory/retrieve.js'
 import { createMemeStore } from '../src/meme/store.js'
-import { statisticalCandidates } from '../src/meme/filter.js'
+import { statisticalCandidates, isFragmentOfKnown } from '../src/meme/filter.js'
 import { STOP_WORDS } from '../src/meme/candidates.js'
 import { memeInferencePrompt, parseMemeInference, videoMemeCandidatePrompt, parseMemeCandidateTerms } from '../src/meme/mine.js'
 import { autoReview } from '../src/meme/review.js'
@@ -1203,6 +1203,9 @@ export function apply(ctx, options = {}) {
       : null
 
     const known = new Set(yuexiMemeStore.allTitles().map((term) => String(term).toLowerCase()))
+    for (const row of yuexiMemeStore.approved(200)) {
+      for (const alias of row.aliases ?? []) known.add(String(alias).toLowerCase())
+    }
     const tried = new Set((life.memeTriedTerms ?? []).map((term) => String(term).toLowerCase()))
     const candidates = []
     const seen = new Set()
@@ -1214,6 +1217,7 @@ export function apply(ctx, options = {}) {
       if (/[的得地了着过吗呢吧啊呀嘛哦]/.test(value)) return
       const key = value.toLowerCase()
       if (known.has(key) || tried.has(key) || seen.has(key)) return
+      if (isFragmentOfKnown(value, known)) return
       seen.add(key)
       candidates.push(value)
     }

@@ -31,3 +31,15 @@ export function statisticalCandidates(comments, { minFrequency = 2, minUsers = 2
     .map(([term, count]) => ({ term, frequency: count, userDiversity: users.get(term).size }))
     .sort((a, b) => b.frequency - a.frequency || b.term.length - a.term.length)
 }
+
+/** 候选是已知梗/别名的子串或包含关系时，当碎片过滤掉（比如「妮卡」是「达妮卡」的碎片） */
+export function isFragmentOfKnown(term, knownTerms) {
+  const key = String(term ?? "").trim().toLowerCase()
+  if (key.length < 2) return false
+  for (const item of knownTerms ?? []) {
+    const other = String(item ?? "").trim().toLowerCase()
+    if (other.length < 2 || other === key) continue
+    if (other.includes(key) || key.includes(other)) return true
+  }
+  return false
+}

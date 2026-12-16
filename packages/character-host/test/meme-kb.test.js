@@ -10,6 +10,7 @@ import { createMemeLookup } from '../src/meme/lookup.js'
 import { parseMemeCandidateTerms, videoMemeCandidatePrompt } from '../src/meme/mine.js'
 import { fuzzyMemeMatches, levenshtein } from '../src/meme/fuzzy.js'
 import { memeCandidates } from '../src/meme/candidates.js'
+import { isFragmentOfKnown } from '../src/meme/filter.js'
 import { diaryPrompt } from '../src/memory/diary.js'
 
 function tempDb() {
@@ -202,4 +203,11 @@ test('diaryPrompt includes meme context only when provided', () => {
 test('memeCandidates also proposes ASCII meme words', () => {
   const list = memeCandidates('cheems 那个柴犬好可爱', { limit: 12 })
   assert.ok(list.includes('cheems'))
+})
+
+test('isFragmentOfKnown rejects n-gram fragments of known memes', () => {
+  assert.equal(isFragmentOfKnown('妮卡', ['达妮卡', '大肥鱼']), true)
+  assert.equal(isFragmentOfKnown('达妮', ['达妮卡']), true)
+  assert.equal(isFragmentOfKnown('大肥鱼', ['大肥鱼']), false)
+  assert.equal(isFragmentOfKnown('绝绝子', ['达妮卡']), false)
 })

@@ -26,4 +26,6 @@ test('share prompt includes the video and JSON contract', () => {
   })
   assert.match(prompt, /BV1/)
   assert.match(prompt, /share\|skip/)
+  assert.match(prompt, /channel 怎么选/)
+  assert.match(prompt, /不用非得多惊艳/)
 })

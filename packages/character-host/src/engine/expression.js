@@ -45,7 +45,7 @@ export function watchCommentChance(mood = {}) {
   const irritation = Number(mood.irritation ?? 0)
   const boredom = Number(mood.boredom ?? 0.3)
   // 2026-12-16: base 0.55 -> 0.70 (loosen random gate); bad mood still lowers it
-  return Math.max(0.05, Math.min(0.95, 0.70 + energy * 0.2 + social * 0.15 + valence * 0.1 + boredom * 0.05 - irritation * 0.35))
+  return Math.max(0.05, Math.min(0.95, 0.80 + energy * 0.2 + social * 0.15 + valence * 0.1 + boredom * 0.05 - irritation * 0.35))
 }
 
 export function moodCause(classification = {}) {

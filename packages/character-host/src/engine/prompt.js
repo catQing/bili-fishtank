@@ -35,7 +35,7 @@ export function composeWatchPrompt({ state, video, boundaries = '', memes = [] }
     blocks.push(`[热梗上下文]\n${memes.filter((line) => String(line ?? '').trim() !== '').join('\n')}`)
   }
   blocks.push(
-    '[任务]\n如果你真的有想说的，写一条顶楼评论；没有就 skip。只输出 JSON：{"action":"reply|skip","text":"...","reason":"..."}',
+    '[任务]\n像平时刷视频一样，看到有点意思的就随手留一条顶楼评论（吐槽、接梗、感慨、好奇发问都行，一两句就够，不需要多有深度）。只要有一点点想说的就发；实在完全无感才 skip。只输出 JSON：{"action":"reply|skip","text":"...","reason":"..."}',
     `[平台边界]\n${boundaries || DEFAULT_BOUNDARIES}`
   )
   return blocks.join('\n\n')

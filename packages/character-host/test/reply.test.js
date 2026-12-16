@@ -135,6 +135,7 @@ test('watch prompt asks for a top-level comment, not a user reply', () => {
   assert.match(prompt, /不是回复别人/)
   assert.doesNotMatch(prompt, /\[身份\]/)
   assert.doesNotMatch(prompt, /\[最近对话\]/)
+  assert.match(prompt, /有点意思/)
 })
 
 test('watch prompt carries meme context when the video mentions a known meme', () => {

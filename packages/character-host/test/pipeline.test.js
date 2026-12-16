@@ -493,3 +493,52 @@ test('pipeline replies to the owner over DM', async () => {
   assert.equal(sent[0].toUid, '10001')
   assert.equal(result.life.dmRepliesToday, 1)
 })
+
+test('direct mentions bypass quiet hours and the random gate', async () => {
+  let prompts = 0
+  const sent = []
+  const result = await processInbox({
+    inbox: memoryInbox([event({ eventId: 'direct1', payload: { text: '@\u5c0f\u9cb8\u9c7c\u6708\u6c50 \u5728\u5417', direct: true } })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => { prompts += 1; return '{"action":"reply","text":"\u5728\u7684","reason":"\u6709\u4eba\u627e"}' } },
+    dispatcher: { sendComment: async (input) => { sent.push(input); return { ok: true } } },
+    config,
+    now: Date.parse('2026-12-06T06:00:00+08:00'),
+    random: () => 0.99
+  })
+  assert.equal(prompts, 1)
+  assert.equal(result.replies, 1)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].root, '0')
+  assert.equal(sent[0].parent, '0')
+})
+
+test('direct mentions use maxMentionAgeMs instead of maxCommentAgeMs', async () => {
+  let prompts = 0
+  const session = { prompt: async () => { prompts += 1; return '{"action":"skip","reason":"x"}' } }
+  // occurredAt 2026-12-06T01:20+08:00 → 22.7h 后：超过评论 6h，但在 24h 提及窗口内
+  await processInbox({
+    inbox: memoryInbox([event({ eventId: 'old1', payload: { text: 'hi', direct: true } })]),
+    life: initialLifeState(),
+    users: {},
+    session,
+    dispatcher: null,
+    config,
+    now: Date.parse('2026-12-07T00:00:00+08:00'),
+    random: () => 0
+  })
+  assert.equal(prompts, 1)
+  // 超过 24h → 丢弃
+  await processInbox({
+    inbox: memoryInbox([event({ eventId: 'old2', payload: { text: 'hi', direct: true } })]),
+    life: initialLifeState(),
+    users: {},
+    session,
+    dispatcher: null,
+    config,
+    now: Date.parse('2026-12-07T02:00:00+08:00'),
+    random: () => 0
+  })
+  assert.equal(prompts, 1)
+})

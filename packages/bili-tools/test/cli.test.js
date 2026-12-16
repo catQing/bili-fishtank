@@ -629,3 +629,47 @@ test('runCli dispatches when --json precedes the bvid positional', async (t) => 
   assert.equal(viewUrl.pathname, '/x/web-interface/view')
   assert.equal(viewUrl.searchParams.get('bvid'), BVID)
 })
+
+test('runCli msgfeed at prints normalized mention events', async (t) => {
+  const file = writeTempCredentials(t)
+  const calls = mockFetch(t, (url) => {
+    assert.match(url, /\/x\/msgfeed\/at/)
+    return jsonResponse({
+      code: 0,
+      data: {
+        items: [{
+          id: 1,
+          user: { mid: 504642829 },
+          item: {
+            business_id: 1,
+            uri: 'https://www.bilibili.com/video/BV1rQyAzgESx',
+            subject_id: 117772751213874,
+            root_id: 0,
+            target_id: 0,
+            source_id: 327144075648,
+            source_content: '@\u5c0f\u9cb8\u9c7c\u6708\u6c50 \u8fd9\u671f\u795e\u4e86\u55b5',
+            native_uri: 'bilibili://video/117772751213874?page=0&comment_root_id=327144075648'
+          },
+          at_time: 1797351197
+        }]
+      }
+    })
+  })
+  const out = captureIo()
+  const code = await runCli(['msgfeed', 'at', '--ps', '5', '--cookie-file', file], out.io)
+  assert.equal(code, 0)
+  const payload = JSON.parse(out.stdout)
+  assert.equal(payload.ok, true)
+  assert.equal(payload.data.events.length, 1)
+  assert.equal(payload.data.events[0].payload.direct, true)
+  assert.equal(payload.data.events[0].target.bvid, 'BV1rQyAzgESx')
+  const url = new URL(calls[0].url)
+  assert.equal(url.searchParams.get('ps'), '5')
+  assert.equal(url.searchParams.get('pn'), '1')
+})
+
+test('runCli msgfeed requires a kind', async (t) => {
+  const out = captureIo()
+  const code = await runCli(['msgfeed', '--cookie-file', writeTempCredentials(t)], out.io)
+  assert.equal(code, 2)
+})

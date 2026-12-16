@@ -73,3 +73,12 @@ test('publicConfig never returns the API key', () => {
   assert.equal(value.siliconflowApiKey, undefined)
   assert.equal(value.hasApiKey, true)
 })
+
+test('maxMentionAgeMs is configurable and defaults to 24h', () => {
+  assert.equal(DEFAULT_CONFIG.maxMentionAgeMs, 86400000)
+  const ok = sanitizeConfigPatch({ maxMentionAgeMs: 3600000 })
+  assert.equal(ok.ok, true)
+  assert.equal(ok.config.maxMentionAgeMs, 3600000)
+  const bad = sanitizeConfigPatch({ maxMentionAgeMs: 1 })
+  assert.equal(bad.ok, false)
+})

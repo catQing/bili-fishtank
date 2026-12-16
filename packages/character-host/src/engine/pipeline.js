@@ -136,10 +136,14 @@ export async function processInbox({
     }
 
     const isDm = event.target?.kind === 'dm'
+    // 评论区里有人直接 @ 她 / 回复她（msgfeed 轮询进来的）：本人找上门，不受作息和随机门限制
+    const direct = event.payload?.direct === true
     const occurredAt = Date.parse(event.occurredAt)
     const maxAge = isDm
       ? Number(config.maxDmAgeMs ?? 600000)
-      : Number(config.maxCommentAgeMs ?? 21600000)
+      : direct
+        ? Number(config.maxMentionAgeMs ?? 86400000)
+        : Number(config.maxCommentAgeMs ?? 21600000)
     if (Number.isFinite(occurredAt) && now - occurredAt > maxAge) {
       remember(event.eventId)
       processed += 1
@@ -174,7 +178,7 @@ export async function processInbox({
       continue
     }
 
-    if (!isDm && classification.intent !== 'owner' && isQuietHours(now)) {
+    if (!isDm && !direct && classification.intent !== 'owner' && isQuietHours(now)) {
       remember(event.eventId)
       processed += 1
       persist?.(state)
@@ -183,8 +187,8 @@ export async function processInbox({
 
     const energy = state.life.mood?.energy ?? 0.5
     const social = state.life.mood?.social ?? 0.5
-    const engagement = Math.min(0.95, 0.15 + energy * 0.35 + social * 0.25 + ((profile.affinity ?? 55) - 50) / 200)
-    if (!isDm && classification.intent !== 'owner' && random() > engagement) {
+    const engagement = Math.min(0.95, 0.30 + energy * 0.35 + social * 0.25 + ((profile.affinity ?? 55) - 50) / 200)
+    if (!isDm && !direct && classification.intent !== 'owner' && random() > engagement) {
       remember(event.eventId)
       processed += 1
       persist?.(state)

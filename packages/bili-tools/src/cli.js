@@ -15,6 +15,7 @@ import { postDynamic } from './commands/dynamic.js'
 import { decideLike } from './commands/like.js'
 import { dealFavorite } from './commands/fav.js'
 import { modifyFollow } from './commands/follow.js'
+import { readMsgfeed } from './commands/msgfeed.js'
 
 const USAGE = [
   '用法: bili <command> [options]',
@@ -27,6 +28,7 @@ const USAGE = [
   '                                  (--max-chars --comments --lang --visual --no-visual --frames)',
   '  thread                          读取楼中楼 (--oid --root --type --bvid --ps --pn)',
   '  dynamic-comments <dynamicId>    读取动态评论 (--type --sort --ps 1-20 --pn)',
+  '  msgfeed <at|reply>              读取 @我的 / 回复我的 消息 (--ps 1-20 --pn)',
   '  dm                              --sessions | --messages --talker <id>',
   '  dm-send                        发送私信 (--to --message --dry|--go)',
   '  comment                         发表评论 (--oid --bvid --message --root --parent --type --dry|--go)',
@@ -50,6 +52,7 @@ const COMMANDS = new Set([
   'watch',
   'thread',
   'dynamic-comments',
+  'msgfeed',
   'dm',
   'dm-send',
   'comment',
@@ -87,6 +90,10 @@ function requiredError(command, flags, positional) {
   }
   if (command === 'dynamic-comments' && !hasValue(positional[0])) {
     return 'dynamic-comments 需要 <dynamicId>'
+  }
+  if (command === 'msgfeed') {
+    if (!hasValue(positional[0])) return 'msgfeed 需要 <at|reply>'
+    return null
   }
   if (command === 'dm') {
     if (flags.sessions && flags.messages) {
@@ -262,6 +269,15 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
         size: Number(flags.size ?? 20)
       }))
     }
+    return 0
+  }
+  if (command === 'msgfeed') {
+    outputJson(io, await readMsgfeed({
+      kind: positional[0],
+      ps: integerFlag(flags.ps) ?? 20,
+      pn: integerFlag(flags.pn) ?? 1,
+      cookie
+    }))
     return 0
   }
   if (command === 'dm-send') {

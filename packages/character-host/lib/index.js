@@ -57,6 +57,9 @@ function cliReaders(runBili) {
     listSessions: ({ size = 20 }) => runBili(['dm', '--sessions', '--size', String(size)]),
     readMessages: ({ talkerId, sessionType = 1, size = 20 }) => runBili([
       'dm', '--messages', '--talker', String(talkerId), '--session-type', String(sessionType), '--size', String(size)
+    ]),
+    readMsgfeed: ({ kind, ps = 20, pn = 1 }) => runBili([
+      'msgfeed', String(kind), '--ps', String(ps), '--pn', String(pn)
     ])
   }
 }
@@ -1200,6 +1203,7 @@ export function apply(ctx, options = {}) {
         readComments: readers.readComments,
         listSessions: readers.listSessions,
         readMessages: readers.readMessages,
+        readMsgfeed: readers.readMsgfeed,
         logger
       })
       logger('[character-host] poll', { trigger, ...polled })

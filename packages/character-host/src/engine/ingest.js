@@ -17,6 +17,7 @@ export async function pollInbox({
   readComments,
   listSessions,
   readMessages,
+  readMsgfeed,
   logger = () => {}
 } = {}) {
   let added = 0
@@ -74,6 +75,29 @@ export async function pollInbox({
     } catch (error) {
       errors.push({ scope: 'sessions', code: error?.code ?? 'UNKNOWN', message: error?.message ?? String(error) })
       logger(`[character-host] 私信会话轮询失败: ${error?.message ?? error}`)
+    }
+  }
+
+  // @ 我的 / 回复我的：评论区里有人点名找她时，靠 msgfeed 轮询拉进来（2026-12-16 加）。
+  // 之前只轮询 watchBvids（空）和私信，评论区的 @ 与回复从来没被采集过。
+  if (typeof readMsgfeed === 'function') {
+    for (const kind of ['at', 'reply']) {
+      try {
+        const result = await readMsgfeed({ kind, ps: 20, pn: 1, cookie })
+        if (result?.ok === false) {
+          errors.push({ scope: 'msgfeed', kind, code: result.code ?? 'UNKNOWN', message: result.message ?? '' })
+          logger(`[character-host] 提及轮询失败 ${kind}: ${result.code ?? 'UNKNOWN'} ${result.message ?? ''}`)
+          continue
+        }
+        for (const event of result?.data?.events ?? []) {
+          if (isOwnEvent(event, selfUid)) continue
+          if (await inbox.append(event)) added += 1
+          else skipped += 1
+        }
+      } catch (error) {
+        errors.push({ scope: 'msgfeed', kind, code: error?.code ?? 'UNKNOWN', message: error?.message ?? String(error) })
+        logger(`[character-host] 提及轮询失败 ${kind}: ${error?.message ?? error}`)
+      }
     }
   }
 

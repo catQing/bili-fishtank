@@ -10588,6 +10588,129 @@ async function modifyFollow({ fid, follow = true, dry, go, cookie, fetchImpl = f
   return { ok: true, code: 0, message: "OK", requestId, data: { following: follow } };
 }
 
+// packages/bili-tools/src/commands/msgfeed.js
+var KINDS2 = /* @__PURE__ */ new Set(["at", "reply"]);
+var MAX_PS = 20;
+var BVID_IN_URI = /BV[0-9A-Za-z]{10}/;
+var badMsg = (field, message) => new BiliError("BAD_MSG", message, { details: { field } });
+function requireNumeric2(value, field) {
+  const isNumber = typeof value === "number" && Number.isFinite(value);
+  const isNumericString = typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value));
+  if (!isNumber && !isNumericString) {
+    throw badMsg(field, `\u6D88\u606F ${field} \u7F3A\u5931\u6216\u975E\u6CD5`);
+  }
+  return String(value).trim();
+}
+function resolveReplyTarget(item, { sourceId, rootId, targetId }) {
+  const native = typeof item?.native_uri === "string" ? item.native_uri : "";
+  const nativeRoot = /comment_root_id=(\d+)/.exec(native)?.[1];
+  const nativeSecondary = /comment_secondary_id=(\d+)/.exec(native)?.[1];
+  const root = nativeRoot || (rootId !== "0" ? rootId : targetId !== "0" ? targetId : sourceId);
+  const parent = nativeSecondary || sourceId;
+  return { root, parent };
+}
+function normalizeMsgfeedItem(raw, { kind, traceId } = {}) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw badMsg("item", "\u6D88\u606F\u6570\u636E\u7F3A\u5931\u6216\u975E\u6CD5");
+  }
+  const item = raw.item;
+  if (!item || typeof item !== "object" || Array.isArray(item)) {
+    throw badMsg("item", "\u6D88\u606F item \u7F3A\u5931\u6216\u975E\u6CD5");
+  }
+  if (Number(item.business_id) !== 1) {
+    throw badMsg("business_id", `\u53EA\u652F\u6301\u89C6\u9891\u8BC4\u8BBA\u6D88\u606F\uFF0C\u5F53\u524D business_id=${String(item.business_id)}`);
+  }
+  if (typeof traceId !== "string" || traceId.trim() === "") {
+    throw badMsg("traceId", "\u6D88\u606F traceId \u7F3A\u5931\u6216\u975E\u6CD5");
+  }
+  const uid = requireNumeric2(raw.user?.mid, "user.mid");
+  const subjectId = requireNumeric2(item.subject_id, "subject_id");
+  const sourceId = requireNumeric2(item.source_id, "source_id");
+  const rootId = requireNumeric2(item.root_id ?? 0, "root_id");
+  const targetId = requireNumeric2(item.target_id ?? 0, "target_id");
+  const bvidMatch = typeof item.uri === "string" ? item.uri.match(BVID_IN_URI) : null;
+  const bvid = bvidMatch ? bvidMatch[0] : "";
+  if (!bvid) throw badMsg("uri", "\u6D88\u606F\u91CC\u6CA1\u6709 BV \u53F7");
+  const timeValue = kind === "at" ? raw.at_time : raw.reply_time;
+  const ctime = Number(timeValue);
+  if (!Number.isFinite(ctime) || ctime <= 0) {
+    throw badMsg("time", "\u6D88\u606F\u65F6\u95F4\u7F3A\u5931\u6216\u975E\u6CD5");
+  }
+  const { root, parent } = resolveReplyTarget(item, { sourceId, rootId, targetId });
+  const nowSec = Math.floor(Date.now() / 1e3);
+  const event = {
+    schemaVersion: 1,
+    eventId: newId("evt"),
+    type: "comment.received",
+    source: "bilibili",
+    occurredAt: toIso(ctime),
+    receivedAt: toIso(Math.max(nowSec, ctime)),
+    actor: { uid, nameHash: hashUid(uid) },
+    target: { kind: "video", oid: subjectId, bvid, root, parent, type: 1 },
+    payload: {
+      rpid: sourceId,
+      text: String(item.source_content ?? "").trim(),
+      likes: 0,
+      ctime,
+      via: kind,
+      direct: true
+    },
+    dedupeKey: `bilibili:comment:${subjectId}:${sourceId}`,
+    traceId,
+    rawRef: null
+  };
+  const parsed = EventEnvelopeSchema.safeParse(event);
+  if (!parsed.success) {
+    throw new BiliError("BAD_MSG", "\u6D88\u606F\u4E8B\u4EF6\u4E0D\u5408\u6CD5", {
+      details: { field: "event", issues: parsed.error.issues }
+    });
+  }
+  return event;
+}
+async function readMsgfeed({ kind, ps = 20, pn = 1, cookie, fetchImpl = fetch } = {}) {
+  assertAllowedValue(kind, "kind", KINDS2);
+  if (!Number.isInteger(ps) || ps < 1 || ps > MAX_PS) {
+    throw new BiliError("BAD_ARGUMENTS", `ps \u5FC5\u987B\u662F 1-${MAX_PS} \u7684\u6574\u6570\uFF1A${String(ps)}`, { details: { field: "ps" } });
+  }
+  if (!Number.isInteger(pn) || pn < 1) {
+    throw new BiliError("BAD_ARGUMENTS", `pn \u5FC5\u987B\u662F\u5927\u4E8E\u7B49\u4E8E 1 \u7684\u6574\u6570\uFF1A${String(pn)}`, { details: { field: "pn" } });
+  }
+  const requestId = newRequestId();
+  const traceId = newTraceId();
+  const payload = await requestWithRequestId2({
+    url: `https://api.bilibili.com/x/msgfeed/${kind}`,
+    params: { platform: "web", build: 0, mobi_app: "web", pn, ps },
+    cookie,
+    referer: "https://message.bilibili.com/",
+    fetchImpl
+  }, requestId);
+  if (payload?.code !== 0) {
+    const error = new BiliError("MSGFEED_FAILED", `\u6D88\u606F\u5217\u8868\u8BFB\u53D6\u5931\u8D25\uFF1A${payload?.code ?? "null"} ${payload?.message ?? ""}`, {
+      details: { code: payload?.code ?? null, message: payload?.message ?? null }
+    });
+    error.requestId = requestId;
+    throw error;
+  }
+  const items = Array.isArray(payload.data?.items) ? payload.data.items : [];
+  const events = [];
+  let skipped = 0;
+  for (const raw of items) {
+    try {
+      events.push(normalizeMsgfeedItem(raw, { kind, traceId }));
+    } catch (error) {
+      if (error?.code !== "BAD_MSG") throw error;
+      skipped += 1;
+    }
+  }
+  return {
+    ok: true,
+    code: 0,
+    message: "OK",
+    requestId,
+    data: { events, skipped, cursor: payload.data?.cursor ?? null }
+  };
+}
+
 // packages/bili-tools/src/cli.js
 var USAGE = [
   "\u7528\u6CD5: bili <command> [options]",
@@ -10600,6 +10723,7 @@ var USAGE = [
   "                                  (--max-chars --comments --lang --visual --no-visual --frames)",
   "  thread                          \u8BFB\u53D6\u697C\u4E2D\u697C (--oid --root --type --bvid --ps --pn)",
   "  dynamic-comments <dynamicId>    \u8BFB\u53D6\u52A8\u6001\u8BC4\u8BBA (--type --sort --ps 1-20 --pn)",
+  "  msgfeed <at|reply>              \u8BFB\u53D6 @\u6211\u7684 / \u56DE\u590D\u6211\u7684 \u6D88\u606F (--ps 1-20 --pn)",
   "  dm                              --sessions | --messages --talker <id>",
   "  dm-send                        \u53D1\u9001\u79C1\u4FE1 (--to --message --dry|--go)",
   "  comment                         \u53D1\u8868\u8BC4\u8BBA (--oid --bvid --message --root --parent --type --dry|--go)",
@@ -10622,6 +10746,7 @@ var COMMANDS = /* @__PURE__ */ new Set([
   "watch",
   "thread",
   "dynamic-comments",
+  "msgfeed",
   "dm",
   "dm-send",
   "comment",
@@ -10655,6 +10780,10 @@ function requiredError(command, flags, positional) {
   }
   if (command === "dynamic-comments" && !hasValue2(positional[0])) {
     return "dynamic-comments \u9700\u8981 <dynamicId>";
+  }
+  if (command === "msgfeed") {
+    if (!hasValue2(positional[0])) return "msgfeed \u9700\u8981 <at|reply>";
+    return null;
   }
   if (command === "dm") {
     if (flags.sessions && flags.messages) {
@@ -10823,6 +10952,15 @@ ${USAGE}`);
         size: Number(flags.size ?? 20)
       }));
     }
+    return 0;
+  }
+  if (command === "msgfeed") {
+    outputJson(io, await readMsgfeed({
+      kind: positional[0],
+      ps: integerFlag(flags.ps) ?? 20,
+      pn: integerFlag(flags.pn) ?? 1,
+      cookie
+    }));
     return 0;
   }
   if (command === "dm-send") {

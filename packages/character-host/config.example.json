@@ -42,6 +42,7 @@
   "dmReplyDailyMaxPerUser": 5,
   "maxDmAgeMs": 600000,
   "maxCommentAgeMs": 21600000,
+  "maxMentionAgeMs": 86400000,
   "logEnabled": false,
   "dmPushEnabled": false,
   "ownerName": "",

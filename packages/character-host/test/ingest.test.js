@@ -108,3 +108,54 @@ test('pollInbox skips sessions without a usable talker id', async () => {
   assert.deepEqual(calls, ['5'])
   assert.equal(result.added, 1)
 })
+
+function mentionEvent(eventId, uid) {
+  return {
+    eventId,
+    dedupeKey: `bilibili:comment:1:${eventId}`,
+    type: 'comment.received',
+    actor: { uid },
+    payload: { text: '@\u6211', direct: true }
+  }
+}
+
+test('pollInbox polls @ and reply msgfeed and appends mention events', async () => {
+  const inbox = createInbox(tempDir())
+  const kinds = []
+  const result = await pollInbox({
+    cookie: 'x',
+    selfUid: '9',
+    config: { watchBvids: [], dmEnabled: false },
+    inbox,
+    listSessions: async () => ({ data: { sessions: [] } }),
+    readMessages: async () => ({ data: { events: [] } }),
+    readMsgfeed: async ({ kind, ps, pn }) => {
+      kinds.push(`${kind}:${ps}:${pn}`)
+      return { data: { events: [mentionEvent(`${kind}1`, '1'), mentionEvent(`${kind}2`, '9')] } }
+    }
+  })
+  assert.deepEqual(kinds, ['at:20:1', 'reply:20:1'])
+  assert.equal(result.added, 2)
+  assert.equal(result.skipped, 0)
+  assert.equal(result.errors.length, 0)
+})
+
+test('pollInbox keeps going when msgfeed fails and reports the scope', async () => {
+  const inbox = createInbox(tempDir())
+  const result = await pollInbox({
+    cookie: 'x',
+    selfUid: '9',
+    config: { watchBvids: [], dmEnabled: false },
+    inbox,
+    listSessions: async () => ({ data: { sessions: [] } }),
+    readMessages: async () => ({ data: { events: [] } }),
+    readMsgfeed: async ({ kind }) => {
+      if (kind === 'at') throw Object.assign(new Error('risk'), { code: 'RISK_CONTROL' })
+      return { data: { events: [mentionEvent('r1', '1')] } }
+    }
+  })
+  assert.equal(result.added, 1)
+  assert.equal(result.errors.length, 1)
+  assert.equal(result.errors[0].scope, 'msgfeed')
+  assert.equal(result.errors[0].kind, 'at')
+})

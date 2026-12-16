@@ -9,6 +9,7 @@ import { createMemeVectorSource } from '../src/meme/vector.js'
 import { createMemeLookup } from '../src/meme/lookup.js'
 import { parseMemeCandidateTerms, videoMemeCandidatePrompt } from '../src/meme/mine.js'
 import { fuzzyMemeMatches, levenshtein } from '../src/meme/fuzzy.js'
+import { memeCandidates } from '../src/meme/candidates.js'
 import { diaryPrompt } from '../src/memory/diary.js'
 
 function tempDb() {
@@ -196,4 +197,9 @@ test('diaryPrompt includes meme context only when provided', () => {
   const withMeme = diaryPrompt(sources, { scope: 'private', memes: ['「啥鱼」：傻鱼谐音'] })
   assert.match(withMeme, /\[热梗上下文\]/)
   assert.match(withMeme, /啥鱼/)
+})
+
+test('memeCandidates also proposes ASCII meme words', () => {
+  const list = memeCandidates('cheems 那个柴犬好可爱', { limit: 12 })
+  assert.ok(list.includes('cheems'))
 })

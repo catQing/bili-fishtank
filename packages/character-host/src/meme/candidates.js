@@ -9,6 +9,8 @@ export function memeCandidates(text, { limit = 12 } = {}) {
   const value = String(text ?? '')
   const runs = value.match(/\p{Script=Han}{2,}/gu) ?? []
   const tokens = []
+  // ASCII 词（yyds / cheems / doge 这类梗）也当候选，放在最前面
+  for (const match of value.matchAll(/[A-Za-z][A-Za-z0-9_'-]{1,29}/g)) tokens.push(match[0])
   for (const run of runs) {
     for (let size = 2; size <= Math.min(4, run.length); size += 1) {
       for (let i = 0; i + size <= run.length; i += 1) {

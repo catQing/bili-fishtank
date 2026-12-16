@@ -36,6 +36,8 @@ import { memeInferencePrompt, parseMemeInference, videoMemeCandidatePrompt, pars
 import { autoReview } from '../src/meme/review.js'
 import { createMemeVectorSource } from '../src/meme/vector.js'
 import { fuzzyMemeMatches } from '../src/meme/fuzzy.js'
+import { normalizeDrives, advanceDrives, applyDriveAction, narrateDrives, driveWants } from '../src/life/drives.js'
+import { computeDailyQuotas } from '../src/life/quotas.js'
 import { memeContext } from '../src/meme/inject.js'
 import { createGengWikiSource } from '../src/meme/gengwiki.js'
 import { createCnmemeSource } from '../src/meme/cnmeme.js'
@@ -164,6 +166,10 @@ export function apply(ctx, options = {}) {
     lastForgetAt: 0,
     lastDiaryAt: 0,
     lastMemeLearnAt: 0,
+    drives: null,
+    drivesAt: 0,
+    recentActions: [],
+    lastLifeActionAt: 0,
     handledEvents: [],
     paused: false
   }
@@ -173,6 +179,27 @@ export function apply(ctx, options = {}) {
     ...stored,
     mood: { ...defaults.mood, ...(stored.mood ?? {}) },
     baseline: { ...defaults.baseline, ...(stored.baseline ?? {}) }
+  }
+  // 驱力（life loop 的内驱力）：首次从 mood 取值，之后由时间推进 + 行动消耗
+  life.drives = normalizeDrives(life.drives ?? { energy: life.mood.energy, social: life.mood.social, boredom: life.mood.boredom })
+  life.drivesAt = Number(life.drivesAt) > 0 ? Number(life.drivesAt) : Date.now()
+  if (!Array.isArray(life.recentActions)) life.recentActions = []
+
+  function touchDrives(now = Date.now()) {
+    const prevAt = Number(life.drivesAt ?? 0)
+    if (prevAt <= 0) { life.drivesAt = now; return false }
+    const elapsed = now - prevAt
+    if (elapsed < 60000) return false
+    life.drives = advanceDrives(normalizeDrives(life.drives), { elapsedMs: elapsed })
+    life.drivesAt = now
+    return true
+  }
+
+  function noteAction(type, detail = '', now = Date.now()) {
+    touchDrives(now)
+    life.drives = applyDriveAction(normalizeDrives(life.drives), type)
+    life.lastLifeActionAt = now
+    life.recentActions = [...(life.recentActions ?? []), { at: now, type, detail: String(detail ?? '').slice(0, 80) }].slice(-30)
   }
   const currentVersion = options.version ?? JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
   const updateChecker = createUpdateChecker({ currentVersion })
@@ -552,7 +579,21 @@ export function apply(ctx, options = {}) {
           logPath: paths.log,
           logEnabled: allLog.enabled,
           dmPushEnabled: config.dmPushEnabled === true,
-          dmPush: pushStatus
+          dmPush: pushStatus,
+          drives: normalizeDrives(life.drives),
+          driveNarration: narrateDrives(life.drives),
+          driveWants: driveWants(life.drives),
+          drivesAt: life.drivesAt ?? null,
+          quotas: computeDailyQuotas({ life, config, today: todayInShanghai(Date.now()), dayOf: todayInShanghai }),
+          recentActions: (life.recentActions ?? []).slice(-12).reverse(),
+          lastLifeActionAt: life.lastLifeActionAt ?? 0,
+          lifeLoop: {
+            enabled: config.lifeLoopEnabled === true,
+            heartbeatMs: config.lifeHeartbeatMs,
+            driveWakeEnabled: config.lifeDriveWakeEnabled !== false,
+            nightQuiet: config.lifeNightQuiet !== false,
+            maxToolCalls: config.lifeMaxToolCalls
+          }
         }
       })
     })
@@ -868,6 +909,7 @@ export function apply(ctx, options = {}) {
         life.lastAutonomousReplyAt = now
         life.commentBvids = [...(life.commentBvids ?? []), video.bvid].slice(-100)
         logger('[character-host] 看完视频发了顶楼评论', { bvid: video.bvid, chars: draft.text.length })
+        noteAction('comment', draft.text.slice(0, 30), now)
       } else {
         logger('[character-host] 看视频评论发送失败', { bvid: video.bvid, result })
       }
@@ -915,6 +957,7 @@ export function apply(ctx, options = {}) {
           summary: summary.slice(0, 500),
           watchedAt: now
         }].slice(-50)
+        noteAction('watch', `《${video.title}》`, now)
         logger('[character-host] picked video', {
           bvid: video.bvid,
           title: video.title,
@@ -1035,6 +1078,7 @@ export function apply(ctx, options = {}) {
       life.shareCount = (life.shareCount ?? 0) + 1
       life.sharedBvids = [...(life.sharedBvids ?? []), video.bvid].slice(-100)
       logger('[character-host] shared video', { bvid: video.bvid, channel, text })
+      noteAction('share', channel, now)
     } else {
       logger('[character-host] share failed', { bvid: video.bvid, channel, code: sent?.code ?? 'UNKNOWN', message: sent?.message ?? '' })
     }
@@ -1075,6 +1119,7 @@ export function apply(ctx, options = {}) {
         const added = await memoryStore.add(memory)
         if (!added.added) continue
         logger(`[character-host] 记住了一件事：${memory.text.slice(0, 40)}`)
+        noteAction('remember', memory.text.slice(0, 30), now)
         if (vectorStorePromise) {
           try {
             const [vector] = await embedTexts([memory.text], { apiKey })
@@ -1153,6 +1198,7 @@ export function apply(ctx, options = {}) {
       const file = scope === 'public' ? paths.diaryPublic : paths.diaryPrivate
       appendDiary(file, { date: todayInShanghai(now), text: decision.value.text })
       logger('[character-host] 写完了一篇日记')
+      noteAction('diary', '', now)
     }
     life.lastDiaryAt = now
     writeJsonAtomic(paths.life, life)
@@ -1324,6 +1370,7 @@ export function apply(ctx, options = {}) {
         approved: learned.filter((row) => row.status === 'approved').map((row) => row.term),
         pending: learned.filter((row) => row.status !== 'approved').map((row) => row.term)
       })
+      noteAction('learn_meme', learned.map((row) => row.term).join('/'), now)
       queueMemeEmbedding(learned)
     }
     // 给还没向量的已批准梗回填 embedding（RAG 用；每次最多 10 条）
@@ -1408,7 +1455,9 @@ export function apply(ctx, options = {}) {
     }
     ingestRunning = true
     try {
-      await maybeBrowse(Date.now())
+      const tickNow = Date.now()
+      const drivesTouched = touchDrives(tickNow)
+      await maybeBrowse(tickNow)
       const uid = await resolveSelfUid()
       if (!uid) {
         if (!warnedSelf) logger('[character-host] 无法确定 selfUid，事件轮询暂停')
@@ -1455,12 +1504,14 @@ export function apply(ctx, options = {}) {
       life = result.life
       users = result.users
       logger('[character-host] pipeline', { trigger, processed: result.processed, replies: result.replies, users: Object.keys(users).length })
+      if (result.replies > 0) noteAction('reply', `${result.replies} 条`, tickNow)
       await maybeShare(Date.now())
       await maybeExtractMemory(Date.now())
       await maybeForget(Date.now())
       await maybeWriteDiary(Date.now())
       await maybeLearnMemes(Date.now())
       await maybeRefineInterests(Date.now())
+      if (drivesTouched) writeJsonAtomic(paths.life, life)
     } finally {
       ingestRunning = false
       if (ingestQueued) {
@@ -1530,6 +1581,7 @@ export function apply(ctx, options = {}) {
           life.lastPostAt = now
           life.dailyPublicActions = (life.dailyPublicActions ?? 0) + 1
           logger('[character-host] 主动动态已发布')
+          noteAction('dynamic', '', now)
         } else {
           logger(`[character-host] 主动动态发送失败: ${sent?.code ?? 'UNKNOWN'}`)
         }

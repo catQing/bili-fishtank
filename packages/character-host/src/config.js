@@ -54,6 +54,11 @@ export const DEFAULT_CONFIG = {
   diaryScope: 'private',
   memeEnabled: true,
   memeLearnMs: 3600000,
+  lifeLoopEnabled: false,
+  lifeHeartbeatMs: 2700000,
+  lifeDriveWakeEnabled: true,
+  lifeNightQuiet: true,
+  lifeMaxToolCalls: 3,
   siliconflowApiKey: '',
   identity: [
     '你是小鲸鱼月汐，一条住在赛博鱼缸里的鲸鱼。',
@@ -63,7 +68,7 @@ export const DEFAULT_CONFIG = {
 
 const UID = /^\d{1,20}$/
 const BVID = /^BV[0-9A-Za-z]{10}$/
-const BOOLEAN_KEYS = ['proactive', 'browseEnabled', 'memoryEnabled', 'diaryEnabled', 'memeEnabled', 'dmEnabled', 'dmReplyEnabled', 'dmPushEnabled', 'shareEnabled', 'logEnabled']
+const BOOLEAN_KEYS = ['proactive', 'browseEnabled', 'memoryEnabled', 'diaryEnabled', 'memeEnabled', 'dmEnabled', 'dmReplyEnabled', 'dmPushEnabled', 'shareEnabled', 'logEnabled', 'lifeLoopEnabled', 'lifeDriveWakeEnabled', 'lifeNightQuiet']
 const NUMBER_KEYS = {
   ingestMs: [30000, 3600000],
   tickMs: [60000, 3600000],
@@ -87,7 +92,9 @@ const NUMBER_KEYS = {
   maxCommentAgeMs: [60000, 604800000],
   maxMentionAgeMs: [60000, 604800000],
   shareDailyMax: [0, 20],
-  shareGapMs: [60000, 86400000]
+  shareGapMs: [60000, 86400000],
+  lifeHeartbeatMs: [600000, 21600000],
+  lifeMaxToolCalls: [1, 10]
 }
 
 export function publicConfig(config) {
@@ -209,6 +216,11 @@ export function readConfig(file = paths.config) {
     diaryMs: Number.isInteger(value.diaryMs) ? value.diaryMs : DEFAULT_CONFIG.diaryMs,
     diaryScope: value.diaryScope === 'public' ? 'public' : 'private',
     memeLearnMs: Number.isInteger(value.memeLearnMs) ? value.memeLearnMs : DEFAULT_CONFIG.memeLearnMs,
+    lifeLoopEnabled: value.lifeLoopEnabled === true,
+    lifeDriveWakeEnabled: value.lifeDriveWakeEnabled !== false,
+    lifeNightQuiet: value.lifeNightQuiet !== false,
+    lifeHeartbeatMs: Number.isInteger(value.lifeHeartbeatMs) ? value.lifeHeartbeatMs : DEFAULT_CONFIG.lifeHeartbeatMs,
+    lifeMaxToolCalls: Number.isInteger(value.lifeMaxToolCalls) ? value.lifeMaxToolCalls : DEFAULT_CONFIG.lifeMaxToolCalls,
     dmReplyDailyMax: Number.isInteger(value.dmReplyDailyMax) ? value.dmReplyDailyMax : DEFAULT_CONFIG.dmReplyDailyMax,
     dmReplyDailyMaxPerUser: Number.isInteger(value.dmReplyDailyMaxPerUser) ? value.dmReplyDailyMaxPerUser : DEFAULT_CONFIG.dmReplyDailyMaxPerUser,
     maxDmAgeMs: Number.isInteger(value.maxDmAgeMs) ? value.maxDmAgeMs : DEFAULT_CONFIG.maxDmAgeMs,

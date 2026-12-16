@@ -57,6 +57,7 @@ export async function processInbox({
   sessionFor = null,
   mode = 'legacy',
   videoContext = null,
+  resolveVideoContext = null,
   dispatcher,
   config,
   now = Date.now(),
@@ -197,11 +198,18 @@ export async function processInbox({
     const scene = split
       ? (isDm ? '这是私信，只有你和 TA 能看到。' : '这是公开评论，很多人能看到；不要提及私信内容。')
       : ''
-    const videoSummary = split && !isDm
+    let videoSummary = split && !isDm
       && videoContext?.bvid
       && String(videoContext.bvid) === String(event.target?.bvid)
       ? String(videoContext.summary ?? '').slice(0, 1800)
       : ''
+    // 被 @ / 被回复时，如果那个视频不是刚看过的，先去看一眼再回答（2026-12-16 加）
+    if (!videoSummary && split && !isDm && event.target?.kind === 'video' && event.target?.bvid
+      && typeof resolveVideoContext === 'function') {
+      try {
+        videoSummary = String((await resolveVideoContext(event)) ?? '').slice(0, 1800)
+      } catch {}
+    }
     const messageText = event.payload?.text ?? ''
     const activeMemes = (memes ?? [])
       .filter((meme) => meme.status === 'approved' && meme.riskLevel !== 'high')

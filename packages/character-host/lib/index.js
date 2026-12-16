@@ -787,6 +787,32 @@ export function apply(ctx, options = {}) {
     return life.paused
   }
 
+  // 被 @ / 被回复时：先去看一眼那条评论所在的视频，再回答（同一视频 30 分钟内只补看一次）
+  const replyVideoCache = new Map()
+  async function ensureReplyVideoContext(event) {
+    const bvid = String(event?.target?.bvid ?? '').trim()
+    if (bvid === '' || !runBili) return ''
+    if (life.lastWatched?.bvid === bvid && life.lastWatched?.summary) return String(life.lastWatched.summary)
+    const cached = replyVideoCache.get(bvid)
+    if (cached && Date.now() - cached.at < 30 * 60 * 1000) return cached.summary
+    try {
+      const result = await runBili(['watch', bvid, '--max-chars', '3000', '--comments', '3', '--visual', '--frames', '6'])
+      if (!result?.ok || !result.data) return ''
+      const watched = result.data
+      const video = { title: watched.video?.title ?? '', desc: watched.video?.desc ?? '' }
+      const summary = [`《${video.title}》`, buildWatchSummary(video, watched)]
+        .filter((line) => String(line ?? '').trim() !== '')
+        .join('\n')
+        .slice(0, 2800)
+      replyVideoCache.set(bvid, { at: Date.now(), summary })
+      logger('[character-host] 回复前补看视频', { bvid, title: video.title, chars: summary.length })
+      return summary
+    } catch (error) {
+      logger(`[character-host] 回复前补看视频失败: ${String(error?.message ?? error).slice(0, 120)}`)
+      return ''
+    }
+  }
+
   async function maybeCommentWatchedVideo(video, watched, summary, now) {
     if (sessionMode !== 'split' || !watchSession || !dispatcher || life.paused) return
     if (watched?.subtitle?.available !== true && watched?.visual?.available !== true) return
@@ -1412,6 +1438,7 @@ export function apply(ctx, options = {}) {
         sessionFor: sessionMode === 'split' ? sessionFor : null,
         mode: sessionMode,
         videoContext: life.lastWatched,
+        resolveVideoContext: ensureReplyVideoContext,
         dispatcher,
         config,
         memories,

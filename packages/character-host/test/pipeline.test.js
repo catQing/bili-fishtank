@@ -591,3 +591,47 @@ test('owner DM replies still accept plain text in split mode', async () => {
   assert.equal(sent[0].toUid, '9')
   assert.equal(sent[0].message, '\u55ef\u3002')
 })
+
+test('direct video mention resolves the video context before replying', async () => {
+  let prompt = ''
+  let calls = 0
+  const result = await processInbox({
+    inbox: memoryInbox([event({ eventId: 'rv1', payload: { text: '@小鲸鱼月汐 这期神了喵', direct: true } })]),
+    life: initialLifeState(),
+    users: {},
+    session: { prompt: async () => { throw new Error('legacy session must not be used') } },
+    sessionFor: () => ({ prompt: async (value) => { prompt = value; return '{"action":"reply","text":"好耶","reason":"x"}' } }),
+    mode: 'split',
+    resolveVideoContext: async (ev) => { calls += 1; return '《测试视频》\n简介：讲深海' },
+    dispatcher: { sendComment: async () => ({ ok: true }) },
+    config,
+    now: NOW,
+    random: () => 0
+  })
+  assert.equal(calls, 1)
+  assert.equal(result.replies, 1)
+  assert.match(prompt, /\[正在看的视频\]\n《测试视频》/)
+})
+
+test('resolveVideoContext is not called when the video is already the last watched one', async () => {
+  let calls = 0
+  const life = initialLifeState()
+  life.lastWatched = { bvid: 'BV1Mr1ezGEva', summary: '刚看过的视频摘要', watchedAt: NOW }
+  let prompt = ''
+  await processInbox({
+    inbox: memoryInbox([event({ eventId: 'rv2', payload: { text: '@小鲸鱼月汐 这期神了喵', direct: true } })]),
+    life,
+    users: {},
+    session: { prompt: async () => '' },
+    sessionFor: () => ({ prompt: async (value) => { prompt = value; return '{"action":"reply","text":"好耶","reason":"x"}' } }),
+    mode: 'split',
+    videoContext: life.lastWatched,
+    resolveVideoContext: async () => { calls += 1; return '不该用到的' },
+    dispatcher: { sendComment: async () => ({ ok: true }) },
+    config,
+    now: NOW,
+    random: () => 0
+  })
+  assert.equal(calls, 0)
+  assert.match(prompt, /刚看过的视频摘要/)
+})

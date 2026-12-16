@@ -31,6 +31,7 @@ import { embedTexts, rerank } from '../src/memory/embedding.js'
 import { retrieveMemories } from '../src/memory/retrieve.js'
 import { createMemeStore } from '../src/meme/store.js'
 import { statisticalCandidates } from '../src/meme/filter.js'
+import { STOP_WORDS } from '../src/meme/candidates.js'
 import { memeInferencePrompt, parseMemeInference, videoMemeCandidatePrompt, parseMemeCandidateTerms } from '../src/meme/mine.js'
 import { autoReview } from '../src/meme/review.js'
 import { createMemeVectorSource } from '../src/meme/vector.js'
@@ -1163,6 +1164,9 @@ export function apply(ctx, options = {}) {
     const push = (term) => {
       const value = String(term ?? '').trim()
       if (value.length < 2 || value.length > 12) return
+      // 过滤停用词和「的了吗呢」这类碎片（比如「清寒的大肥鱼」根本不是梗）
+      if (STOP_WORDS.has(value)) return
+      if (/[的得地了着过吗呢吧啊呀嘛哦]/.test(value)) return
       const key = value.toLowerCase()
       if (known.has(key) || tried.has(key) || seen.has(key)) return
       seen.add(key)

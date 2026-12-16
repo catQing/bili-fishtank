@@ -25,7 +25,8 @@ test('share prompt includes the video and JSON contract', () => {
     mood: { valence: 0.2 }
   })
   assert.match(prompt, /BV1/)
-  assert.match(prompt, /推荐语/)
+  assert.match(prompt, /把刚看的这个视频分享给主人/)
+  assert.match(prompt, /不要用「你要不要看看」/)
   assert.match(prompt, /dm\|comment/)
   assert.match(prompt, /channel 怎么选/)
   assert.doesNotMatch(prompt, /share\|skip/)

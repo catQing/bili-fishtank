@@ -17,7 +17,9 @@ function readPackage() {
 
 test('root package.json declares the DSH host bundle entry points', () => {
   const pkg = readPackage()
-  assert.equal(pkg.version, '0.18.0')
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/)
+  const hostPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages', 'character-host', 'package.json'), 'utf8'))
+  assert.equal(pkg.version, hostPkg.version)
   assert.equal(pkg.main, 'lib/index.js')
   assert.equal(pkg.exports?.['.'], './lib/index.js')
   assert.equal(pkg.bin?.['bili-fishtank'], 'dist/bili.mjs')

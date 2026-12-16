@@ -1,12 +1,16 @@
-export function diaryPrompt(sources, { scope = 'public' } = {}) {
-  return [
+export function diaryPrompt(sources, { scope = 'public', memes = [] } = {}) {
+  const blocks = [
     `用第一人称写小鲸鱼月汐今天这一小段${scope === 'public' ? '公开' : '私人'}日记。`,
     '1-3 段，150-500 字；具体到细节；不要写资讯摘要。',
     '只输出 JSON：{"action":"write|skip","text":"...","quotes":[{"eventId":"...","text":"原文连续片段"}]}',
     '至少一个可核对引用；没有新意可以 skip。',
     scope === 'public' ? '公开日记只能使用公开来源。' : '私人日记也不得编造未发生的事。',
+    ...(Array.isArray(memes) && memes.some((line) => String(line ?? '').trim() !== '')
+      ? [`[热梗上下文]\n${memes.filter((line) => String(line ?? '').trim() !== '').join('\n')}`]
+      : []),
     JSON.stringify(sources)
-  ].join('\n')
+  ]
+  return blocks.join('\n')
 }
 
 export function validateDiary(value, sources) {

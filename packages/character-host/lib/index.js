@@ -35,6 +35,7 @@ import { STOP_WORDS } from '../src/meme/candidates.js'
 import { memeInferencePrompt, parseMemeInference, videoMemeCandidatePrompt, parseMemeCandidateTerms } from '../src/meme/mine.js'
 import { autoReview } from '../src/meme/review.js'
 import { createMemeVectorSource } from '../src/meme/vector.js'
+import { fuzzyMemeMatches } from '../src/meme/fuzzy.js'
 import { memeContext } from '../src/meme/inject.js'
 import { createGengWikiSource } from '../src/meme/gengwiki.js'
 import { createCnmemeSource } from '../src/meme/cnmeme.js'
@@ -407,6 +408,16 @@ export function apply(ctx, options = {}) {
     minSimilarity: 0.55,
     limit: 5
   })
+  // 近音/错字容错（「傻鱼」↔「啥鱼」）：在知识库词表上找差一个字的窗口
+  const memeFuzzySearch = (text) => {
+    const hits = fuzzyMemeMatches(text, yuexiMemeStore.allTitles(), { maxDistance: 1 })
+    return hits
+      .map((hit) => {
+        const row = yuexiMemeStore.get(hit.term)
+        return row ? { ...row, matchedBy: 'fuzzy', matchKind: 'fuzzy', fuzzyMatched: hit.matched } : null
+      })
+      .filter(Boolean)
+  }
   const memeWiki = createMemeLookup({
     sources: [
       createMemewikiSource(),
@@ -414,7 +425,8 @@ export function apply(ctx, options = {}) {
       createCnmemeSource(),
       yuexiMemeStore
     ],
-    vectorSearch: memeVectorSearch
+    vectorSearch: memeVectorSearch,
+    fuzzySearch: memeFuzzySearch
   })
   let vectorStorePromise = apiKey ? openVectorStore(paths.vectors) : null
   let warnedVector = false
@@ -1090,7 +1102,18 @@ export function apply(ctx, options = {}) {
       return
     }
 
-    const response = await promptTask(diaryPrompt(sources, { scope }))
+    let diaryMemes = []
+    try {
+      const queryText = sources.map((source) => String(source.text ?? '')).join(' ').slice(0, 120).trim()
+      if (queryText !== '') {
+        const found = await memeWiki.lookupText(queryText)
+        if (found) {
+          diaryMemes = [formatMemeReference(found)]
+          try { rememberLookupMeme(found) } catch {}
+        }
+      }
+    } catch {}
+    const response = await promptTask(diaryPrompt(sources, { scope, memes: diaryMemes }))
     const decision = parseDiaryDecision(await extractText(response))
     if (decision.ok && decision.value.action === 'write' && validateDiary(decision.value, sources).ok) {
       const file = scope === 'public' ? paths.diaryPublic : paths.diaryPrivate
@@ -1188,7 +1211,12 @@ export function apply(ctx, options = {}) {
     }
 
     if (comments.length > 0) {
-      for (const row of statisticalCandidates(comments, { minFrequency: 2, minUsers: 2 })) push(row.term)
+      // 先把 [笑哭] [doge] 这类表情标签剥掉，免得把表情名当候选梗
+      const statComments = comments.map((comment) => ({
+        uid: comment.uid,
+        text: comment.text.replace(/\[[^\[\]]{1,12}\]/g, ' ')
+      }))
+      for (const row of statisticalCandidates(statComments, { minFrequency: 2, minUsers: 2 })) push(row.term)
     }
     // 从视频（标题/简介/字幕）让模型挑候选梗词
     if (watched && candidates.length < 6) {

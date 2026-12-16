@@ -17,9 +17,14 @@ function relevance(row, text) {
   return null
 }
 
-const MATCH_RANK = { term: 4, alias: 3, keyword: 2, vector: 1 }
+const MATCH_RANK = { term: 5, alias: 4, keyword: 3, vector: 2, fuzzy: 1 }
 
 function score(row, matchedBy) {
+  if (matchedBy === 'fuzzy') {
+    // 近音/错字命中：差一个字，可信度低于字面命中
+    const sourceBonus = (row.sources?.length ?? 1) * 10
+    return 25 + sourceBonus + Math.min(20, Number(row.heat ?? 0) / 1000) + Math.min(20, Number(row.usedCount ?? 0) * 2)
+  }
   if (matchedBy === 'vector') {
     // 语义命中：字面没对上，但向量相似；分数落在 keyword 档附近
     const sim = Math.max(0, Math.min(1, Number(row.similarity ?? 0)))
@@ -88,6 +93,7 @@ function mergeRows(rows) {
 export function createMemeLookup({
   sources = [],
   vectorSearch = null,
+  fuzzySearch = null,
   ttlMs = DEFAULT_TTL_MS,
   maxCandidates = 3,
   queryLimit = 5,
@@ -109,7 +115,8 @@ export function createMemeLookup({
     const value = String(text ?? '').trim()
     if (value === '') return null
     const useVector = vector === true && typeof vectorSearch === 'function'
-    if (sources.length === 0 && !useVector) return null
+    const useFuzzy = vector === true && typeof fuzzySearch === 'function'
+    if (sources.length === 0 && !useVector && !useFuzzy) return null
     const useCache = vector !== false
     const cached = useCache ? textCache.get(value) : null
     if (cached) {
@@ -127,9 +134,13 @@ export function createMemeLookup({
     const semanticPromise = useVector
       ? Promise.resolve().then(() => vectorSearch(value)).catch(() => [])
       : Promise.resolve([])
-    const [settled, semantic] = await Promise.all([
+    const fuzzyPromise = useFuzzy
+      ? Promise.resolve().then(() => fuzzySearch(value)).catch(() => [])
+      : Promise.resolve([])
+    const [settled, semantic, fuzzy] = await Promise.all([
       Promise.allSettled(tasks.map((task) => task.promise)),
-      semanticPromise
+      semanticPromise,
+      fuzzyPromise
     ])
     const rows = []
     for (let i = 0; i < settled.length; i += 1) {
@@ -144,6 +155,10 @@ export function createMemeLookup({
     for (const row of semantic ?? []) {
       if (!row || typeof row !== 'object' || !row.term) continue
       rows.push({ row: { ...row, sources: row.sources ?? ['yueximeme'] }, matchedBy: 'vector' })
+    }
+    for (const row of fuzzy ?? []) {
+      if (!row || typeof row !== 'object' || !row.term) continue
+      rows.push({ row: { ...row, sources: row.sources ?? ['yueximeme'] }, matchedBy: 'fuzzy' })
     }
     const best = mergeRows(rows)[0] ?? null
     if (best) {

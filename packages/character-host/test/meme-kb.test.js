@@ -8,6 +8,8 @@ import { createYuexiMemeStore, cosineSimilarity } from '../src/meme/yueximeme.js
 import { createMemeVectorSource } from '../src/meme/vector.js'
 import { createMemeLookup } from '../src/meme/lookup.js'
 import { parseMemeCandidateTerms, videoMemeCandidatePrompt } from '../src/meme/mine.js'
+import { fuzzyMemeMatches, levenshtein } from '../src/meme/fuzzy.js'
+import { diaryPrompt } from '../src/memory/diary.js'
 
 function tempDb() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fishtank-memekb-'))
@@ -166,4 +168,32 @@ test('using a pending meme once promotes it to approved', () => {
   const used = store.record({ term: '新梗', meaning: '待审的含义' })
   assert.equal(used.status, 'approved')
   assert.equal(store.approved(10).length, 1)
+})
+
+test('fuzzyMemeMatches catches one-character near-homophones like 傻鱼 -> 啥鱼', () => {
+  assert.equal(levenshtein('傻鱼', '啥鱼'), 1)
+  const hits = fuzzyMemeMatches('你这傻鱼，是不是看不到我艾特你的消息啊', ['啥鱼', '大肥鱼'], { maxDistance: 1 })
+  assert.deepEqual(hits, [{ term: '啥鱼', matched: '傻鱼' }])
+  // 整词已经出现就不算 fuzzy，交给字面匹配
+  assert.deepEqual(fuzzyMemeMatches('啥鱼在这', ['啥鱼']), [])
+  assert.deepEqual(fuzzyMemeMatches('hello world', ['啥鱼']), [])
+})
+
+test('lookup merges fuzzy hits below lexical hits', async () => {
+  const fuzzyRow = { term: '啥鱼', meaning: '「傻鱼」的谐音', status: 'approved', sources: ['yueximeme'] }
+  const lookup = createMemeLookup({
+    sources: [],
+    fuzzySearch: async () => [fuzzyRow]
+  })
+  const hit = await lookup.lookupText('你这傻鱼')
+  assert.equal(hit.term, '啥鱼')
+  assert.equal(hit.matchedBy, 'fuzzy')
+})
+
+test('diaryPrompt includes meme context only when provided', () => {
+  const sources = [{ eventId: 'e1', text: '哈哈哈这也太搞笑了' }]
+  assert.doesNotMatch(diaryPrompt(sources, { scope: 'private' }), /\[热梗上下文\]/)
+  const withMeme = diaryPrompt(sources, { scope: 'private', memes: ['「啥鱼」：傻鱼谐音'] })
+  assert.match(withMeme, /\[热梗上下文\]/)
+  assert.match(withMeme, /啥鱼/)
 })

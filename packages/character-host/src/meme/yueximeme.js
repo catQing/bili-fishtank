@@ -131,7 +131,8 @@ export function createYuexiMemeStore(file) {
     UPDATE memes SET
       slug = ?, meaning = ?, usage = ?, tone = ?, aliases = ?, keywords = ?, tags = ?, sources = ?,
       heat = ?, cover_url = ?, source_video_bvid = ?, source_video_title = ?, urls = ?,
-      updated_at = ?, used_count = used_count + 1, last_used_at = ?
+      updated_at = ?, used_count = used_count + 1, last_used_at = ?,
+      status = CASE WHEN status = 'pending' THEN 'approved' ELSE status END
     WHERE title = ?
   `)
   const learnInsert = db.prepare(`

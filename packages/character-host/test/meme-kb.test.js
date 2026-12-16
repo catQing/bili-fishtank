@@ -158,3 +158,12 @@ test('video meme candidate prompt parses a term list', () => {
   assert.equal(parseMemeCandidateTerms('not json').ok, false)
   assert.equal(parseMemeCandidateTerms('{"terms":"x"}').ok, false)
 })
+
+test('using a pending meme once promotes it to approved', () => {
+  const store = createYuexiMemeStore(tempDb())
+  store.learn({ term: '新梗', meaning: '待审的含义', status: 'pending' })
+  assert.equal(store.approved(10).length, 0)
+  const used = store.record({ term: '新梗', meaning: '待审的含义' })
+  assert.equal(used.status, 'approved')
+  assert.equal(store.approved(10).length, 1)
+})

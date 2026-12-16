@@ -1,8 +1,9 @@
 {
   "name": "bili-fishtank",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "B 站鱼缸角色宿主：自己刷视频、评论/私信互动、分享喜欢的视频并 @ 主人，带作息、心情、好感度、记忆和热梗学习。",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
   "exports": {

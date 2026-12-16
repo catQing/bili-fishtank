@@ -58,11 +58,11 @@ dsh plugin --profile desktop add https://github.com/catQing/bili-fishtank
 dsh plugin --profile desktop add "link:D:\Qing_Code\bili-fishtank"
 ```
 
-> 仓库是 private，DSH 克隆安装时需要本机已配置可访问该仓库的 GitHub 凭据。
+> 仓库已公开，DSH 克隆安装不需要额外配置 GitHub 凭据。
 
-安装后，DSH 的“设置 → 第三方插件”会出现 **小鲸鱼月汐** 设置页：概览里可看运行状态、心情、用户/记忆/热梗数量并暂停/恢复；账号页可直接扫码登录 B 站；配置页可改主人 UID、主动评论预算、主动动态/记忆/日记/热梗/调试日志开关和 SiliconFlow Key。首次启动会自动生成 `~/.dsh/whale-bili/config.json`。调试日志开启后写入 `~/.dsh/whale-bili/logs/all.log`。私信可选开启 WebSocket 长连接（实验），通知到达后立即拉取，轮询仍作为兜底。
+安装后，DSH 的“设置 → 第三方插件”会出现 **小鲸鱼月汐** 设置页：概览里可看当下状态（精力/社交/无聊/好奇四条驱力）、今日额度、最近动作时间线、心情、用户/记忆/热梗数量并暂停/恢复；账号页可直接扫码登录 B 站；配置页可改主人 UID、主动评论预算、主动动态/记忆/日记/热梗/调试日志开关和 SiliconFlow Key。首次启动会自动生成 `~/.dsh/whale-bili/config.json`。调试日志开启后写入 `~/.dsh/whale-bili/logs/all.log`。私信可选开启 WebSocket 长连接（实验），通知到达后立即拉取，轮询仍作为兜底。
 
-私有仓库安装不支持 DSH 自带的 npm 更新检查（DSH 只查 `registry.npmjs.org`）。设置页“概览 → 检查更新”会用本机 git 凭据读取私有仓库最新版本；发现新版本后可直接点“下载并安装”，安装完成重启 DSH 生效。0.9.0 起支持这个自更新按钮。
+DSH 自带的 npm 更新检查只查询 `registry.npmjs.org`；本项目尚未发布 npm 包，因此请使用设置页“概览 → 检查更新”。它会克隆公开的 GitHub 仓库 `https://github.com/catQing/bili-fishtank`，读取最新提交和 `package.json` 版本；发现新版本后可直接点“下载并安装”，安装完成重启 DSH 生效。0.9.0 起支持这个自更新按钮。
 
 `characterHost` 会读取 `~/.dsh/whale-bili/config.json`（可用 `FISHTANK_HOME` 覆盖整个目录）。你不需要指定视频：她会自己刷热门、按自己总结的兴趣挑一个看，读该视频的评论来学习热梗和积累素材，并在每日主动评论预算内决定要不要在刚看的视频下互动；看到喜欢的视频可以私信主人、在评论区分享并 @ 主人；夜间写观后感。配置示例见 `packages/character-host/config.example.json`，详细说明见 `packages/character-host/README.md`。
 
@@ -72,7 +72,7 @@ dsh plugin --profile desktop add "link:D:\Qing_Code\bili-fishtank"
 npm test
 ```
 
-当前共 **403** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie；其中一个测试会把 `dist/bili.mjs` 复制到临时目录并运行 `help`，验证 bundle 不依赖 workspace 或 `node_modules`。
+当前共 **449** 个测试。测试全部使用 mock fetch，不会访问真实 B 站，也不使用真实 Cookie；其中一个测试会把 `dist/bili.mjs` 复制到临时目录并运行 `help`，验证 bundle 不依赖 workspace 或 `node_modules`。
 
 ## 使用
 
@@ -90,6 +90,17 @@ DSH 安装后使用自包含的 `dist/bili.mjs`，也可在仓库内直接验证
 ```bash
 node dist/bili.mjs help
 ```
+
+## 参考与致谢
+
+本项目的部分能力建立在以下公开项目、数据和服务之上：
+
+- **DSH（DeepSeek Harness）**：插件通过 DSH 的 Host Bundle 和会话接口运行。
+- **dsh-bili-whale / 大肥鱼**：角色形态以及「自己刷视频、评论、分享」的交互思路参考了原插件；本项目是独立实现。
+- **GengWiki**：在线热梗查询，API 为 `https://api.gengwiki.com/v1`，参考实现见 [`Niox1337/astrbot_plugin_gengwiki`](https://github.com/Niox1337/astrbot_plugin_gengwiki)。可通过 `GENGWIKI_API_KEY` 配置 Key。
+- **CNMeme**：在线热梗查询，接口为 `https://cnmeme.wiki/api/v1/public/memes`，API 文档见 [cnmeme.wiki/developers/api](https://cnmeme.wiki/developers/api)。
+- **astrbot_plugin_memewiki**：`packages/character-host/data/memes.db` 内置词库来自 [该项目](https://gitee.com/in1t1a1/astrbot_plugin_memewiki)，按 MIT License 分发；数据快照的说明见 [`packages/character-host/data/NOTICE.md`](packages/character-host/data/NOTICE.md)。
+- **Bilibili**：使用公开 Web API，与哔哩哔哩官方无隶属关系。
 
 ## 安全提醒
 

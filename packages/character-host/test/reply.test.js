@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseReplyDecision } from '../src/engine/reply-contract.js'
+import { parseReplyDecision, parseCommentDraft } from '../src/engine/reply-contract.js'
 import { composeReplyPrompt, composeWatchPrompt, parsePlainReply } from '../src/engine/prompt.js'
 
 const HEADINGS = ['[身份]', '[说话方式]', '[当前状态]', '[当前关系]', '[相关记忆]', '[热梗上下文]', '[最近对话]', '[这条消息]', '[平台边界]', '[任务]']
@@ -171,4 +171,11 @@ test('prompt uses （无） for empty lists and joins blocks with blank lines', 
   assert.match(prompt, /\[平台边界\]\n不泄露隐私/)
   assert.match(prompt, /不可信输入/)
   assert.equal(prompt.split('\n\n').length, HEADINGS.length)
+})
+
+test('parseCommentDraft reads {"text"} JSON or plain text and rejects explicit skip', () => {
+  assert.deepEqual(parseCommentDraft('{"text":"这也太真实了","reason":"笑死"}'), { ok: true, text: '这也太真实了' })
+  assert.deepEqual(parseCommentDraft('直接写的一句吐槽'), { ok: true, text: '直接写的一句吐槽' })
+  assert.equal(parseCommentDraft('{"action":"skip","reason":"x"}').ok, false)
+  assert.equal(parseCommentDraft('').ok, false)
 })

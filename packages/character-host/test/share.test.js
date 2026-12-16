@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseShareDecision, withVideoLink, withOwnerMention, buildSharePrompt } from '../src/engine/share.js'
+import { parseShareDecision, parseShareDraft, withVideoLink, withOwnerMention, buildSharePrompt } from '../src/engine/share.js'
 
 test('share decision accepts dm/comment and rejects empty text', () => {
   assert.equal(parseShareDecision('{"action":"share","channel":"dm","text":"好看","reason":"喜欢"}').ok, true)
@@ -25,7 +25,18 @@ test('share prompt includes the video and JSON contract', () => {
     mood: { valence: 0.2 }
   })
   assert.match(prompt, /BV1/)
-  assert.match(prompt, /share\|skip/)
+  assert.match(prompt, /推荐语/)
+  assert.match(prompt, /dm\|comment/)
   assert.match(prompt, /channel 怎么选/)
-  assert.match(prompt, /不用非得多惊艳/)
+  assert.doesNotMatch(prompt, /share\|skip/)
+})
+
+test('parseShareDraft accepts a draft without action and rejects explicit skip', () => {
+  const d = parseShareDraft('{"channel":"comment","text":"好看","reason":"喜欢"}')
+  assert.equal(d.ok, true)
+  assert.equal(d.value.channel, 'comment')
+  assert.equal(d.value.text, '好看')
+  assert.equal(parseShareDraft('纯文本推荐').ok, true)
+  assert.equal(parseShareDraft('{"action":"skip","reason":"x"}').ok, false)
+  assert.equal(parseShareDraft('').ok, false)
 })

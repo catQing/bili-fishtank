@@ -25,3 +25,29 @@ export function parseReplyDecision(raw) {
 
   return { ok: true, value }
 }
+
+/** 顶楼评论草稿：发不发已经由心情门决定，这里只解析正文（JSON {"text":...} 或纯文本） */
+export function parseCommentDraft(raw) {
+  const text = String(raw ?? "").trim()
+  if (text === "") return { ok: false, reason: "empty" }
+  const start = text.indexOf("{")
+  const end = text.lastIndexOf("}")
+  if (start !== -1 && end > start) {
+    try {
+      const value = JSON.parse(text.slice(start, end + 1))
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        if (value.action === "skip") return { ok: false, reason: String(value.reason ?? "skip") }
+        if (typeof value.text === "string" && value.text.trim() !== "") {
+          const stripped = value.text.trim()
+          if (stripped.length > MAX_TEXT_LENGTH) return { ok: false, reason: "invalid-text" }
+          return { ok: true, text: stripped }
+        }
+      }
+    } catch {}
+  }
+  const fence = /^```(?:json|text)?\s*([\s\S]*?)\s*```$/i.exec(text)
+  const plain = (fence ? fence[1] : text).trim()
+  if (plain === "") return { ok: false, reason: "empty" }
+  if (plain.length > MAX_TEXT_LENGTH) return { ok: false, reason: "invalid-text" }
+  return { ok: true, text: plain }
+}

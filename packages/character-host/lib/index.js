@@ -46,10 +46,10 @@ import { formatMemeReference } from '../src/meme/notes.js'
 import { createUpdateChecker } from '../src/engine/update-check.js'
 import { installUpdate } from '../src/engine/self-update.js'
 import { pickVideo, parseInterests } from '../src/engine/interest.js'
-import { buildSharePrompt, parseShareDecision, withVideoLink, withOwnerMention } from '../src/engine/share.js'
+import { buildSharePrompt, parseShareDecision, parseShareDraft, withVideoLink, withOwnerMention } from '../src/engine/share.js'
 import { describeMood, formatRelationship, formatDialogue, STYLE_RULES, watchCommentChance } from '../src/engine/expression.js'
 import { composeReplyPrompt, composeWatchPrompt } from '../src/engine/prompt.js'
-import { parseReplyDecision } from '../src/engine/reply-contract.js'
+import { parseReplyDecision, parseCommentDraft } from '../src/engine/reply-contract.js'
 import { createQr, pollQr, authStatus, readCredentials } from '../src/dsh/qr-login.js'
 import { createDmPush } from '../src/dsh/dm-push.js'
 
@@ -822,16 +822,17 @@ export function apply(ctx, options = {}) {
     })
     try {
       const raw = await extractText(await watchSession.prompt(prompt))
-      const decision = parseReplyDecision(jsonSlice(raw))
-      if (!decision.ok || decision.value.action !== 'reply') {
-        logger('[character-host] 看视频评论跳过', { bvid: video.bvid, reason: decision.ok ? decision.value.reason : decision.reason })
+      // 2026-12-16：发不发已经由上面的心情门决定，过了门就把评论写出来（不再让模型选 skip）
+      const draft = parseCommentDraft(raw)
+      if (!draft.ok) {
+        logger('[character-host] 看视频评论跳过', { bvid: video.bvid, reason: draft.reason })
         return
       }
       if (!video.aid) return
       const result = await dispatcher.sendComment({
         oid: String(video.aid),
         bvid: video.bvid,
-        message: decision.value.text,
+        message: draft.text,
         root: '0',
         parent: '0',
         type: 1
@@ -840,7 +841,7 @@ export function apply(ctx, options = {}) {
         life.autonomousRepliesToday = (life.autonomousRepliesToday ?? 0) + 1
         life.lastAutonomousReplyAt = now
         life.commentBvids = [...(life.commentBvids ?? []), video.bvid].slice(-100)
-        logger('[character-host] 看完视频发了顶楼评论', { bvid: video.bvid, chars: decision.value.text.length })
+        logger('[character-host] 看完视频发了顶楼评论', { bvid: video.bvid, chars: draft.text.length })
       } else {
         logger('[character-host] 看视频评论发送失败', { bvid: video.bvid, result })
       }
@@ -956,8 +957,16 @@ export function apply(ctx, options = {}) {
       life.shareDay = day
       life.shareCount = 0
     }
-    if ((life.shareCount ?? 0) >= Number(config.shareDailyMax ?? 3)) return
-    if (now - (life.lastShareAt ?? 0) < Number(config.shareGapMs ?? 7200000)) return
+    if ((life.shareCount ?? 0) >= Number(config.shareDailyMax ?? 6)) return
+    if (now - (life.lastShareAt ?? 0) < Number(config.shareGapMs ?? 3600000)) return
+
+    // 2026-12-16：要不要分享交给心情门；过了门就让模型写推荐语（不再让它选 skip）
+    life.lastShareAt = now
+    if (Math.random() > watchCommentChance(life.mood)) {
+      logger('[character-host] share skipped', { bvid: video.bvid, reason: 'mood' })
+      writeJsonAtomic(paths.life, life)
+      return
+    }
 
     const owner = String(config.ownerUid ?? '')
     const relationship = owner && users[owner]
@@ -969,8 +978,7 @@ export function apply(ctx, options = {}) {
       mood: describeMood(life.mood, life.moodCause),
       relationship
     }))
-    const decision = parseShareDecision(await extractText(response))
-    life.lastShareAt = now
+    const decision = parseShareDraft(await extractText(response))
     if (!decision.ok || decision.value.action === 'skip') {
       logger('[character-host] share skipped', { bvid: video.bvid, reason: decision.reason ?? decision.value?.reason })
       writeJsonAtomic(paths.life, life)
@@ -1250,13 +1258,21 @@ export function apply(ctx, options = {}) {
           const response = await promptTask(memeInferencePrompt(term, contexts))
           const parsed = parseMemeInference(await extractText(response))
           if (parsed.ok && parsed.value.is_meme === true) {
+            // 2026-12-16 收紧：LLM 兜底的要 confidence>=0.9、usage 非空、且有多条评论/多人佐证才 auto-approved
+            const hits = comments.filter((comment) => comment.text.includes(term))
+            const users = new Set(hits.map((comment) => comment.uid).filter(Boolean))
+            const review = autoReview(parsed.value)
+            const strong = review.status === 'approved'
+              && parsed.value.confidence >= 0.9
+              && String(parsed.value.usage ?? '').trim() !== ''
+              && (hits.length >= 3 || users.size >= 2)
             row = {
               term,
               meaning: parsed.value.meaning,
               usage: parsed.value.usage ?? '',
               riskLevel: parsed.value.riskLevel,
               confidence: parsed.value.confidence,
-              status: autoReview(parsed.value).status
+              status: review.status === 'rejected' ? 'rejected' : (strong ? 'approved' : 'pending')
             }
           }
         } catch {}
@@ -1273,7 +1289,11 @@ export function apply(ctx, options = {}) {
       if (saved) learned.push(saved)
     }
     if (learned.length > 0) {
-      logger('[character-host] 学梗', { terms: learned.map((row) => row.term) })
+      logger('[character-host] 学梗', {
+        terms: learned.map((row) => row.term),
+        approved: learned.filter((row) => row.status === 'approved').map((row) => row.term),
+        pending: learned.filter((row) => row.status !== 'approved').map((row) => row.term)
+      })
       queueMemeEmbedding(learned)
     }
     // 给还没向量的已批准梗回填 embedding（RAG 用；每次最多 10 条）

@@ -122,8 +122,15 @@ a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
 .hcard .social{margin-top:10px;display:flex;justify-content:center;gap:8px}
 .hcard .social a{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);font-size:15px;color:#fff}
 .hcard .social a:hover{background:rgba(255,255,255,.28);text-decoration:none}
-.scrollhint{position:absolute;z-index:4;left:50%;bottom:18px;transform:translateX(-50%);color:#fff;font-size:18px;opacity:.75;text-shadow:0 1px 8px rgba(0,10,30,.6);animation:bob 1.8s ease-in-out infinite;pointer-events:none}
-@keyframes bob{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,6px)}}
+.scrollhint{position:absolute;z-index:4;left:50%;bottom:96px;transform:translateX(-50%);width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#fff;display:grid;place-items:center;font-size:22px;line-height:1;text-shadow:0 1px 6px rgba(0,10,30,.35);animation:bob 1.8s ease-in-out infinite;pointer-events:none;cursor:pointer}
+.scrollhint i{display:block}
+@keyframes bob{0%,100%{transform:translate(-50%,-2px)}50%{transform:translate(-50%,6px)}}
+.wavewrap{position:absolute;z-index:3;left:0;right:0;bottom:-1px;height:86px;overflow:hidden;pointer-events:none}
+.wavewrap svg{position:absolute;left:0;bottom:0;width:200%;height:100%;display:block}
+.wavewrap svg path{fill:var(--page-bg)}
+.wavewrap .w1{animation:waveMove 14s linear infinite;opacity:.55}
+.wavewrap .w2{animation:waveMove 22s linear infinite reverse;opacity:.85}
+@keyframes waveMove{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 /* ===== content ===== */
 main{padding:8px 0 46px}
 .cols{display:grid;grid-template-columns:264px minmax(0,1fr) 264px;gap:20px;align-items:start}
@@ -319,7 +326,9 @@ const postCard = (row) => {
 const heroBlock = `<header class="hero" id="hero">
 <div class="hbg" id="hbg1"></div><div class="hbg" id="hbg2"></div>
 ${htop('index.html')}
-<div class="scrollhint">▾</div>
+<div class="wavewrap"><svg class="w1" viewBox="0 0 2400 86" preserveAspectRatio="none"><path d="M0,44 C150,86 300,4 450,44 C600,84 750,4 900,44 C1050,84 1200,4 1350,44 C1500,84 1650,4 1800,44 C1950,84 2100,4 2250,44 C2325,58 2360,50 2400,44 L2400,86 L0,86 Z"/></svg>
+<svg class="w2" viewBox="0 0 2400 86" preserveAspectRatio="none"><path d="M0,52 C120,26 240,78 360,52 C480,26 600,78 720,52 C840,26 960,78 1080,52 C1200,26 1320,78 1440,52 C1560,26 1680,78 1800,52 C1920,26 2040,78 2160,52 C2280,26 2340,64 2400,52 L2400,86 L0,86 Z"/></svg></div>
+<a class="scrollhint" href="#main" aria-label="向下滚动"><i class="ri-arrow-down-s-line"></i></a>
 <div class="hcard">
 <img class="av" src="media/avatar.jpg" alt="小鲸鱼月汐">
 <div class="nm">${SITE}</div>
@@ -359,7 +368,7 @@ const rightCol = `<aside class="rightcol">
 <div class="card"><h2><i class="ri-line-chart-line ic"></i>活动<small>近 12 周</small></h2><div class="heat">${heatHtml}</div></div>
 </aside>`
 
-const indexBody = `${heroBlock}<main><div class="wrap"><div class="cols">${leftCol}<section>${catRow}${mainCol}</section>${rightCol}</div></div></main>`
+const indexBody = `${heroBlock}<main id="main"><div class="wrap"><div class="cols">${leftCol}<section>${catRow}${mainCol}</section>${rightCol}</div></div></main>`
 
 // ---------- 看片页 ----------
 const watchBody = `<main><div class="wrap"><h1 class="page">看片</h1>

@@ -97,7 +97,7 @@ body{font:15px/1.75 "LXGW WenKai Screen","LXGW WenKai","PingFang SC","Microsoft 
 a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
 .wrap{max-width:1280px;margin:0 auto;padding:0 22px}
 /* ===== hero ===== */
-.hero{position:relative;height:65vh;min-height:460px;max-height:680px;background:#cfd9ec;overflow:hidden}
+.hero{position:relative;height:100vh;height:100svh;min-height:560px;background:#cfd9ec;overflow:hidden}
 .hbg{position:absolute;inset:0;background-size:cover;background-position:center 40%;opacity:0;transition:opacity 1.6s ease;transform:scale(1.02)}
 .hbg.on{opacity:1}
 .hero::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.02) 40%,rgba(255,255,255,0) 100%)}
@@ -122,6 +122,8 @@ a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
 .hcard .social{margin-top:10px;display:flex;justify-content:center;gap:8px}
 .hcard .social a{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);font-size:15px;color:#fff}
 .hcard .social a:hover{background:rgba(255,255,255,.28);text-decoration:none}
+.scrollhint{position:absolute;z-index:4;left:50%;bottom:18px;transform:translateX(-50%);color:#fff;font-size:18px;opacity:.75;text-shadow:0 1px 8px rgba(0,10,30,.6);animation:bob 1.8s ease-in-out infinite;pointer-events:none}
+@keyframes bob{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,6px)}}
 /* ===== content ===== */
 main{padding:8px 0 46px}
 .cols{display:grid;grid-template-columns:264px minmax(0,1fr) 264px;gap:20px;align-items:start}
@@ -299,6 +301,7 @@ const postCard = (row) => {
 const heroBlock = `<header class="hero" id="hero">
 <div class="hbg" id="hbg1"></div><div class="hbg" id="hbg2"></div>
 ${htop('index.html')}
+<div class="scrollhint">▾</div>
 <div class="hcard">
 <img class="av" src="media/avatar.jpg" alt="小鲸鱼月汐">
 <div class="nm">${SITE}</div>

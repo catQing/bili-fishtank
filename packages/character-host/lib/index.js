@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import http from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { createDshSession } from '../src/dsh/session.js'
 import { createOneShot } from '../src/dsh/one-shot.js'
@@ -99,9 +100,20 @@ function buildWatchSummary(video, watched) {
   if (watched?.visual?.available && watched.visual.description) {
     parts.push(`画面：${String(watched.visual.description).slice(0, 600)}`)
   }
+  if (watched?.danmaku?.total) {
+    const hot = (watched.danmaku.buckets ?? []).slice(0, 4).map((bucket) => {
+      const m = Math.floor(Number(bucket.start ?? 0) / 60)
+      const s = String(Math.floor(Number(bucket.start ?? 0) % 60)).padStart(2, '0')
+      return `${m}:${s} ${(bucket.top ?? []).map((item) => item.text).join('/')}`
+    })
+    parts.push(`弹幕热区（共${watched.danmaku.total}条）：${hot.join('；').slice(0, 400)}`)
+  }
+  if (watched?.audio && (watched.audio.meanVolume !== null || watched.audio.maxVolume !== null)) {
+    parts.push(`音频：平均${watched.audio.meanVolume ?? '?'}dB 峰值${watched.audio.maxVolume ?? '?'}dB 静音${watched.audio.silenceSec ?? 0}s`)
+  }
   const comments = (watched?.comments ?? []).slice(0, 3).map((row) => row.text).filter(Boolean)
   if (comments.length > 0) parts.push(`热评：${comments.join(' / ').slice(0, 500)}`)
-  return parts.join('\n').slice(0, 2800)
+  return parts.join('\n').slice(0, 3200)
 }
 
 export const inject = ['sessionController', 'webServer', 'llm']
@@ -185,6 +197,9 @@ export function apply(ctx, options = {}) {
     dmProactiveCount: 0,
     lastDmProactiveAt: 0,
     webSearchDay: todayInShanghai(Date.now()),
+    deepWatchDay: todayInShanghai(Date.now()),
+    deepWatchCount: 0,
+    watchJobs: [],
     webSearchCount: 0,
     lastWebSearchAt: 0,
     lastWebReadAt: 0,
@@ -607,7 +622,9 @@ export function apply(ctx, options = {}) {
         memories: memories.filter((memory) => memory.status === 'active').length,
         lessons: (life.lessons ?? []).length,
         webSearchesToday: life.webSearchDay === todayNow ? (life.webSearchCount ?? 0) : 0,
-        dmProactiveToday: life.dmProactiveDay === todayNow ? (life.dmProactiveCount ?? 0) : 0
+        dmProactiveToday: life.dmProactiveDay === todayNow ? (life.dmProactiveCount ?? 0) : 0,
+        deepWatchesToday: life.deepWatchDay === todayNow ? (life.deepWatchCount ?? 0) : 0,
+        watchJobs: (life.watchJobs ?? []).length
       }
       sendJson(res, 200, {
         ok: true,
@@ -852,6 +869,37 @@ export function apply(ctx, options = {}) {
   const runBili = cliPath ? createRunBili(cliPath) : null
   const readers = runBili ? cliReaders(runBili) : null
   const dispatcher = runBili ? createDispatcher({ runBili, outbox }) : null
+
+  // 2026-12-17：Gopeed webhook 接收端（本地 127.0.0.1:19998）→ 追加到 queues/gopeed-hooks.jsonl
+  let gopeedHookServer = null
+  try {
+    gopeedHookServer = http.createServer((req, res) => {
+      if (req.method !== 'POST' || !String(req.url ?? '').startsWith('/gopeed')) {
+        res.writeHead(404, { 'content-type': 'application/json' })
+        res.end('{"ok":false}')
+        return
+      }
+      let body = ''
+      req.on('data', (chunk) => {
+        body += chunk
+        if (body.length > 65536) req.destroy()
+      })
+      req.on('end', () => {
+        try {
+          const payload = JSON.parse(body || '{}')
+          const record = { at: Date.now(), event: payload?.event ?? null, taskId: payload?.payload?.task?.id ?? payload?.payload?.id ?? null, name: payload?.payload?.task?.name ?? null }
+          fs.mkdirSync(path.dirname(paths.gopeedHooks), { recursive: true })
+          fs.appendFileSync(paths.gopeedHooks, JSON.stringify(record) + '\n')
+          logger('[character-host] gopeed webhook', record)
+        } catch {}
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end('{"ok":true}')
+      })
+    })
+    gopeedHookServer.on('error', () => {})
+    gopeedHookServer.listen(19998, '127.0.0.1')
+    gopeedHookServer.unref?.()
+  } catch {}
   let selfUid = String(config.selfUid || '')
   let ownerName = String(config.ownerName || '')
   let warnedSelf = false
@@ -1391,24 +1439,50 @@ export function apply(ctx, options = {}) {
           const limit = Math.min(20, Math.max(1, Number(args.limit) || 10))
           const result = await runBili(['popular', '--ps', String(limit)])
           if (!result?.ok || !Array.isArray(result.data?.videos)) return lifeError('BILI_ERROR', String(result?.message ?? '读取热门失败'))
-          const videos = result.data.videos.slice(0, 10).map((v) => ({
-            bvid: v.bvid,
-            title: String(v.title ?? '').slice(0, 60),
-            category: v.category,
-            desc: String(v.desc ?? '').slice(0, 50),
-            commented: (life.commentBvids ?? []).includes(v.bvid),
-            watched: (life.watchedHistory ?? []).includes(v.bvid)
-          }))
+          const interests = (life.interests ?? []).map((item) => String(item ?? '').toLowerCase()).filter(Boolean)
+          const all = result.data.videos.map((v) => {
+            const bvid = v.bvid
+            const title = String(v.title ?? '')
+            const desc = String(v.desc ?? '')
+            const hay = `${title} ${desc} ${String(v.category ?? '')}`.toLowerCase()
+            const score = interests.reduce((sum, word) => sum + (hay.includes(word) ? 1 : 0), 0)
+            return {
+              bvid,
+              title: title.slice(0, 60),
+              category: v.category,
+              desc: desc.slice(0, 50),
+              commented: (life.commentBvids ?? []).includes(bvid),
+              watched: (life.watchedHistory ?? []).includes(bvid),
+              score
+            }
+          })
+          const fresh = all.filter((item) => !item.commented)
+          const videos = (fresh.length > 0 ? fresh : all)
+            .sort((a, b) => (Number(b.score) - Number(a.score)) || (Number(a.watched) - Number(b.watched)))
+            .slice(0, 6)
           noteAction('browse', `${videos.length} 条`, at)
-          return { ok: true, videos, note: 'commented=true 的视频已经评论过，别选它去 bili_share_comment；挑一个 commented=false 的' }
+          return { ok: true, videos, note: 'commented=true 的已过滤掉；score 越高越合你的兴趣' }
         }
         case 'bili_watch': {
           const bvid = String(args.bvid ?? '').trim()
           if (!/^BV[0-9A-Za-z]{10}$/.test(bvid)) return lifeError('BAD_ARGS', 'bvid 不合法')
           if (!runBili) return lifeError('DISABLED', '没有可用的 bili CLI')
-          const result = await runBili(['watch', bvid, '--max-chars', '3000', '--comments', '3', '--visual', '--frames', '6'])
-          if (!result?.ok || !result.data) return lifeError('BILI_ERROR', String(result?.message ?? 'watch 失败'))
-          const watched = result.data
+          let watched = null
+          let deepMode = false
+          if (config.lifeWatchDeep !== false) {
+            const deep = await runBili(['watch-deep', bvid])
+            if (deep?.ok && deep.data?.mode === 'deep') {
+              watched = deep.data
+              deepMode = true
+            } else {
+              life.watchJobs = [...(life.watchJobs ?? []), { at, bvid, status: 'deep-failed', code: deep?.code ?? 'ERR', message: String(deep?.message ?? '').slice(0, 120) }].slice(-50)
+            }
+          }
+          if (!watched) {
+            const result = await runBili(['watch', bvid, '--max-chars', '3000', '--comments', '3', '--visual', '--frames', '6'])
+            if (!result?.ok || !result.data) return lifeError('BILI_ERROR', String(result?.message ?? 'watch 失败'))
+            watched = result.data
+          }
           const video = {
             bvid,
             aid: watched.video?.aid ?? null,
@@ -1423,12 +1497,25 @@ export function apply(ctx, options = {}) {
             transcript: watched?.subtitle?.text ?? '',
             visual: watched?.visual?.description ?? '',
             topComments: watched?.comments ?? [],
-            watchedAt: at
+            watchedAt: at,
+            mode: deepMode ? 'deep' : 'light',
+            danmakuTop: (watched?.danmaku?.top ?? []).slice(0, 6).map((item) => item.text),
+            framesSheet: watched?.frames?.sheet ?? null
           }
           life.watchedHistory = [...(life.watchedHistory ?? []), bvid].slice(-30)
           life.watchedLog = [...(life.watchedLog ?? []), {
-            bvid, title: video.title, category: video.category, desc: video.desc, summary: summary.slice(0, 500), watchedAt: at
+            bvid, title: video.title, category: video.category, desc: video.desc, summary: summary.slice(0, 500), watchedAt: at,
+            mode: deepMode ? 'deep' : 'light', frames: watched?.frames?.count ?? 0, danmaku: watched?.danmaku?.total ?? 0
           }].slice(-50)
+          if (deepMode) {
+            if (life.deepWatchDay !== day) { life.deepWatchDay = day; life.deepWatchCount = 0 }
+            life.deepWatchCount = (life.deepWatchCount ?? 0) + 1
+            life.watchJobs = [...(life.watchJobs ?? []), {
+              at, bvid, status: 'done', mode: 'deep', frames: watched?.frames?.count ?? 0,
+              danmaku: watched?.danmaku?.total ?? 0, sizeBytes: watched?.download?.sizeBytes ?? null,
+              downloadMs: watched?.download?.downloadMs ?? null, quality: watched?.download?.quality ?? null
+            }].slice(-50)
+          }
           noteAction('watch', `《${video.title}》`, at)
           let meme = null
           try {
@@ -1444,7 +1531,10 @@ export function apply(ctx, options = {}) {
             ok: true,
             bvid,
             title: video.title,
+            mode: deepMode ? 'deep' : 'light',
             summary: summary.slice(0, 1600),
+            ...(deepMode ? { visual: String(watched?.visual?.description ?? '').slice(0, 700) } : {}),
+            ...(deepMode ? { danmaku: { total: watched?.danmaku?.total ?? 0, top: (watched?.danmaku?.top ?? []).slice(0, 6).map((item) => item.text) } } : {}),
             comments: (watched.comments ?? []).slice(0, 3).map((row) => String(row?.text ?? '').slice(0, 120)),
             meme,
             ...(alreadyCommented ? { note: '这个视频之前已经评论过，不能再 bili_share_comment——换一个没评论过的' } : {})
@@ -2260,6 +2350,7 @@ export function apply(ctx, options = {}) {
     if (typeof removeSessionEvents === 'function') removeSessionEvents()
     if (typeof removeAgentCreated === 'function') removeAgentCreated()
     for (const dispose of apiDisposers) dispose()
+    try { gopeedHookServer?.close?.() } catch {}
   })
   const characterSession = sessionMode === 'split' ? sessionFor(config.ownerUid || 'owner') : legacySession
   ctx.provide?.('characterHost', { session: characterSession, watchSession, sessionFor, previewSession, oneShot, sessionMode, ingestScheduler, proactiveScheduler, config })

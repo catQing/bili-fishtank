@@ -14,6 +14,8 @@ export const paths = {
   events: path.join(HOST_DIR, 'events', 'events.jsonl'),
   inbox: path.join(HOST_DIR, 'queues', 'inbox.jsonl'),
   outbox: path.join(HOST_DIR, 'queues', 'outbox.jsonl'),
+  gopeedHooks: path.join(HOST_DIR, 'queues', 'gopeed-hooks.jsonl'),
+  media: path.join(HOST_DIR, 'media'),
   memories: path.join(HOST_DIR, 'memory', 'memories.json'),
   vectors: path.join(HOST_DIR, 'vectors'),
   memes: path.join(HOST_DIR, 'memes', 'memes.json'),

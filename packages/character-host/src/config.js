@@ -55,6 +55,7 @@ export const DEFAULT_CONFIG = {
   memeEnabled: true,
   memeLearnMs: 3600000,
   lifeLoopEnabled: false,
+  lifeWatchDeep: true,
   lifeHeartbeatMs: 2700000,
   lifeDriveWakeEnabled: true,
   lifeNightQuiet: true,
@@ -68,7 +69,7 @@ export const DEFAULT_CONFIG = {
 
 const UID = /^\d{1,20}$/
 const BVID = /^BV[0-9A-Za-z]{10}$/
-const BOOLEAN_KEYS = ['proactive', 'browseEnabled', 'memoryEnabled', 'diaryEnabled', 'memeEnabled', 'dmEnabled', 'dmReplyEnabled', 'dmPushEnabled', 'shareEnabled', 'logEnabled', 'lifeLoopEnabled', 'lifeDriveWakeEnabled', 'lifeNightQuiet']
+const BOOLEAN_KEYS = ['proactive', 'browseEnabled', 'memoryEnabled', 'diaryEnabled', 'memeEnabled', 'dmEnabled', 'dmReplyEnabled', 'dmPushEnabled', 'shareEnabled', 'logEnabled', 'lifeLoopEnabled', 'lifeWatchDeep', 'lifeDriveWakeEnabled', 'lifeNightQuiet']
 const NUMBER_KEYS = {
   ingestMs: [30000, 3600000],
   tickMs: [60000, 3600000],
@@ -217,6 +218,7 @@ export function readConfig(file = paths.config) {
     diaryScope: value.diaryScope === 'public' ? 'public' : 'private',
     memeLearnMs: Number.isInteger(value.memeLearnMs) ? value.memeLearnMs : DEFAULT_CONFIG.memeLearnMs,
     lifeLoopEnabled: value.lifeLoopEnabled === true,
+    lifeWatchDeep: value.lifeWatchDeep !== false,
     lifeDriveWakeEnabled: value.lifeDriveWakeEnabled !== false,
     lifeNightQuiet: value.lifeNightQuiet !== false,
     lifeHeartbeatMs: Number.isInteger(value.lifeHeartbeatMs) ? value.lifeHeartbeatMs : DEFAULT_CONFIG.lifeHeartbeatMs,

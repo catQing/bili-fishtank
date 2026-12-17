@@ -6,6 +6,7 @@ import { startQrLogin, renderQrToTerminal, pollQrLogin } from './commands/qr-log
 import { readVideoComments } from './commands/comments.js'
 import { readPopular } from './commands/popular.js'
 import { watchVideo } from './commands/watch.js'
+import { watchDeep } from './commands/watch-deep.js'
 import { readThread } from './commands/thread.js'
 import { readDynamicComments } from './commands/dynamic-comments.js'
 import { listSessions, readMessages } from './commands/dm.js'
@@ -27,6 +28,7 @@ const USAGE = [
   '  comments <bvid>                 读取视频评论 (--sort hot|time --ps 1-20 --pn)',
   '  popular                         读取热门视频 (--ps --pn)',
   '  watch <bvid>                    看视频：元数据 + 字幕 + 热评 + 可选画面理解',
+  '  watch-deep <bvid>               深度看视频：Gopeed 下载 → 九宫格抽帧 → 带时间戳字幕 → 弹幕热区 → 音频结构',
   '                                  (--max-chars --comments --lang --visual --no-visual --frames)',
   '  thread                          读取楼中楼 (--oid --root --type --bvid --ps --pn)',
   '  dynamic-comments <dynamicId>    读取动态评论 (--type --sort --ps 1-20 --pn)',
@@ -54,6 +56,7 @@ const COMMANDS = new Set([
   'comments',
   'popular',
   'watch',
+  'watch-deep',
   'thread',
   'dynamic-comments',
   'msgfeed',
@@ -113,6 +116,7 @@ function requiredError(command, flags, positional) {
     }
     return null
   }
+  if (command === 'watch-deep') return hasValue(positional[0]) ? null : 'watch-deep 需要 <bvid>'
   if (command === 'dynamic') {
     if (flags.rm) return hasValue(flags.id) ? null : 'dynamic --rm 需要 --id <dyn_id>'
     return hasValue(flags.text) ? null : 'dynamic 需要 --text'
@@ -222,6 +226,14 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
       ps: integerFlag(flags.ps),
       pn: integerFlag(flags.pn),
       cookie
+    }))
+    return 0
+  }
+  if (command === 'watch-deep') {
+    outputJson(io, await watchDeep({
+      bvid: positional[0],
+      cookie,
+      keepVideo: flags['keep-video'] === true
     }))
     return 0
   }

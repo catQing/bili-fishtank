@@ -20,8 +20,18 @@ export async function runLifeTurn({ ask, buildPrompt, executeTool, maxSteps = 3 
     } catch (error) {
       return { ok: false, reason: 'ask-failed', error: String(error?.message ?? error).slice(0, 160), steps, observations }
     }
-    const decision = parseLifeToolDecision(raw)
-    if (!decision.ok) return { ok: false, reason: decision.reason, raw: String(raw ?? '').slice(0, 300), steps, observations }
+    let decision = parseLifeToolDecision(raw)
+    if (!decision.ok) {
+      // 2026-12-17：模型偶尔回的不是合法 JSON → 给一次纠正重试（失败率 35% → 目标 <10%）
+      let retryRaw = ''
+      try {
+        retryRaw = await ask(`${prompt}\n\n[注意] 你刚才的输出不是合法 JSON（${decision.reason}）。请只输出一个 JSON 对象：{"tool":"工具名","args":{...},"reason":"..."} 或 {"tool":"idle","args":{"reason":"..."}}，不要输出任何其它文字。`)
+      } catch (error) {
+        return { ok: false, reason: 'ask-failed', error: String(error?.message ?? error).slice(0, 160), steps, observations }
+      }
+      decision = parseLifeToolDecision(retryRaw)
+      if (!decision.ok) return { ok: false, reason: decision.reason, raw: String(retryRaw ?? '').slice(0, 300), steps, observations }
+    }
     if (decision.kind === 'idle') {
       let result
       try {

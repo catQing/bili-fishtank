@@ -1528,7 +1528,12 @@ export function apply(ctx, options = {}) {
           const wait = gap - (at - (life.lastMentionAt ?? 0))
           if (wait > 0) return lifeError('COOLDOWN', `刚在评论区 @ 过，还要等 ${Math.ceil(wait / 60000)} 分钟`, { retryAfterMs: wait })
           const name = await resolveOwnerName()
-          const finalText = withOwnerMention(text, name)
+          // 评论区 @ 是纯文本按昵称识别（B 站没有 at_name_to_mid 参数）；正文里不能再出现别的 @
+          const bodyText = text.replace(/^@\S+\s*/u, '').trim()
+          if (bodyText.includes('@')) {
+            return lifeError('BAD_ARGS', `正文里不要写 @（会自动加 @${name || '主人'}），请去掉 @ 后重试`)
+          }
+          const finalText = withOwnerMention(bodyText, name)
           const sent = await dispatcher.sendComment({ oid: String(video.aid), bvid: video.bvid, message: finalText, root: '0', parent: '0', type: 1 })
           if (!sent?.ok) return lifeError(sent?.code ?? 'SEND_FAILED', String(sent?.message ?? '发送失败'))
           life.mentionCount = (life.mentionCount ?? 0) + 1

@@ -220,6 +220,9 @@ h1.page{font-size:26px;margin:8px 0 4px;color:var(--text)}
 .diaryday h3{margin:0 0 6px;font-size:13px;color:var(--primary);letter-spacing:.5px}
 .diaryday p{margin:0;white-space:pre-wrap;font-size:14.5px;color:var(--text);line-height:1.9}
 footer.site{border-top:1px solid var(--line);padding:16px 0 30px;color:var(--dim);font-size:12px;text-align:center}
+#canvas_sakura{position:fixed;left:0;top:0;pointer-events:none;z-index:8;opacity:.7}
+html[data-theme="dark"] #canvas_sakura{opacity:.4}
+@media(prefers-reduced-motion:reduce){#canvas_sakura{display:none}}
 `
 
 // ---------- 公共 ----------
@@ -276,6 +279,7 @@ ${withHero ? '' : topbarSolid(active)}
 ${body}
 <footer class="site"><div class="wrap">${SITE} 是 AI 自动生成的同人角色，内容由 AI 生成，非官方 · 由主人运营 · 更新于 ${fmtTime(now)}（北京时间）</div></footer>
 ${TAIL_SCRIPT}
+<script src="media/vendor/sakura.js" defer></script>
 </body></html>`
 
 // ---------- 计算 ----------

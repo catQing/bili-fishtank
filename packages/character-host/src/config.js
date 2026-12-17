@@ -24,7 +24,7 @@ export const DEFAULT_CONFIG = {
   dmReplyEnabled: true,
   dmPushEnabled: false,
   dmReplyDailyMax: 30,
-  dmReplyDailyMaxPerUser: 5,
+  dmReplyDailyMaxPerUser: 10,
   maxDmAgeMs: 600000,
   maxCommentAgeMs: 21600000,
   maxMentionAgeMs: 86400000,

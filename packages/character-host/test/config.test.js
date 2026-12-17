@@ -35,7 +35,7 @@ test('session routing defaults to the clean split path', () => {
   assert.equal(DEFAULT_CONFIG.legacySessionId, 'xiaojingyu-yuexi-v3')
   assert.equal(DEFAULT_CONFIG.userSessionPrefix, 'yuexi')
   assert.equal(DEFAULT_CONFIG.agentPreset, 'yuexi')
-  assert.equal(DEFAULT_CONFIG.dmReplyDailyMaxPerUser, 5)
+  assert.equal(DEFAULT_CONFIG.dmReplyDailyMaxPerUser, 10)
   assert.equal(DEFAULT_CONFIG.maxDmAgeMs, 600000)
   assert.equal(DEFAULT_CONFIG.maxCommentAgeMs, 21600000)
   assert.equal(DEFAULT_CONFIG.ownerChatSessionId, 'yuexi-owner')

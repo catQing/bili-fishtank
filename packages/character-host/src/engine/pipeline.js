@@ -152,7 +152,7 @@ export async function processInbox({
       const ownerUid = String(config.ownerUid ?? '')
       const isOwnerDm = ownerUid !== '' && String(uid) === ownerUid
       // 2026-12-17：主人不受「每个用户每天回复上限」限制（之前主人第 6 条起会被静默丢掉）
-      const perUserMax = isOwnerDm ? Infinity : Number(config.dmReplyDailyMaxPerUser ?? 5)
+      const perUserMax = isOwnerDm ? Infinity : Number(config.dmReplyDailyMaxPerUser ?? 10)
       const globalMax = Number(config.dmReplyDailyMax ?? 30)
       if (config.dmReplyEnabled === false || (profile.dmRepliesToday ?? 0) >= perUserMax || (state.life.dmRepliesToday ?? 0) >= globalMax) {
         logger('[character-host] 私信回复跳过（达上限）', {

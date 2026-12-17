@@ -1678,7 +1678,9 @@ export function apply(ctx, options = {}) {
         ok: result.ok,
         steps: (result.steps ?? []).map((item) => `${item.tool}${item.result?.ok === false ? `(${item.result.code ?? 'ERR'})` : ''}`),
         idle: result.idleReason ?? null,
-        reason: result.reason ?? null
+        reason: result.reason ?? null,
+        error: result.error ?? null,
+        maxed: result.maxed === true
       })
       writeJsonAtomic(paths.life, life)
     } catch (error) {

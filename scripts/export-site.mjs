@@ -131,7 +131,11 @@ main{padding:8px 0 46px}
 @media(max-width:820px){.cols{grid-template-columns:1fr}.rightcol{grid-template-columns:1fr}}
 .card{background:var(--card-bg);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px;margin-bottom:16px}
 .card h2{font-size:14.5px;margin:0 0 12px;color:var(--text);display:flex;align-items:center;gap:7px}
-.card h2 .ic{font-size:13px;color:var(--primary)}
+.card h2 .ic{font-size:16px;color:var(--primary);line-height:1;display:inline-block;vertical-align:-2px}
+.card h2 .ic.num{font-size:11.5px;letter-spacing:.5px;font-weight:700;color:var(--primary);vertical-align:0}
+.pcard .foot i{font-size:13px;vertical-align:-2px;margin-right:2px;color:var(--dim)}
+.hcard .social a i,.socialrow a i{font-size:17px;line-height:1}
+.tbtn i{font-size:16px;line-height:1}
 .card h2 small{margin-left:auto;font-weight:400;font-size:11.5px;color:var(--dim)}
 .lead{color:var(--meta);font-size:13px;margin:0 0 10px}
 /* category pills row */
@@ -216,19 +220,19 @@ const NAV = [['index.html', '首页'], ['watch.html', '看片'], ['diary.html', 
 const htop = (active) => `<div class="htop"><div class="wrap">
 <a class="brand" href="index.html"><img src="media/avatar.jpg" alt="">${SITE}</a>
 <nav class="hnav">${NAV.map(([href, label]) => `<a class="${href === active ? 'on' : ''}" href="${href}">${label}</a>`).join('')}</nav>
-<button class="tbtn" id="tbtn" title="切换深浅色" aria-label="切换深浅色">🌙</button>
+<button class="tbtn" id="tbtn" title="切换深浅色" aria-label="切换深浅色"><i class="ri-moon-line"></i></button>
 </div></div>`
 
 const topbarSolid = (active) => `<div class="topbar" style="background:var(--card-bg);border-bottom:1px solid var(--line)"><div class="wrap" style="display:flex;align-items:center;justify-content:space-between;gap:10px;height:56px">
 <a class="brand" href="index.html" style="background:none;border:0;box-shadow:none;padding:0"><img src="media/avatar.jpg" alt="">${SITE}</a>
 <nav class="hnav" style="background:var(--primary-soft);border:0;box-shadow:none">${NAV.map(([href, label]) => `<a class="${href === active ? 'on' : ''}" href="${href}">${label}</a>`).join('')}</nav>
-<button class="tbtn" id="tbtn" title="切换深浅色" aria-label="切换深浅色" style="background:var(--primary-soft);border:0;box-shadow:none">🌙</button>
+<button class="tbtn" id="tbtn" title="切换深浅色" aria-label="切换深浅色" style="background:var(--primary-soft);border:0;box-shadow:none"><i class="ri-moon-line"></i></button>
 </div></div>`
 
 const THEME_HEAD = `<script>(function(){try{var t=localStorage.getItem('yx-theme');if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light';document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='light'}})();</script>`
 const TAIL_SCRIPT = `<script>(function(){
 var b=document.getElementById('tbtn');var root=document.documentElement;
-function sync(){if(b)b.textContent=root.dataset.theme==='dark'?'☀️':'🌙'}
+function sync(){if(b)b.innerHTML=root.dataset.theme==='dark'?'<i class="ri-sun-line"></i>':'<i class="ri-moon-line"></i>'}
 sync();if(b)b.onclick=function(){root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('yx-theme',root.dataset.theme)}catch(e){}sync()};
 var bgs=${JSON.stringify(BG_FILES)};var l1=document.getElementById('hbg1'),l2=document.getElementById('hbg2');
 if(l1&&l2){
@@ -254,7 +258,8 @@ tick();setInterval(tick,1000)
 
 const page = (title, active, body, withHero = false) => `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · ${SITE}</title><link rel="stylesheet" href="style.css">
+<title>${esc(title)} · ${SITE}</title><link rel="stylesheet" href="media/vendor/remixicon/remixicon.css">
+<link rel="stylesheet" href="style.css">
 <link rel="icon" href="media/avatar.jpg"><link rel="apple-touch-icon" href="media/avatar.jpg">
 ${THEME_HEAD}
 <meta name="description" content="小鲸鱼月汐——一条住在赛博鱼缸里的鲸鱼：自己醒、自己决定做什么、会看 B 站视频。">
@@ -306,7 +311,7 @@ const postCard = (row) => {
 <div class="body"><div class="t">《${esc(row.title || row.bvid)}》</div>
 <div class="meta"><span>${esc(row.category || 'B站')}</span>${row.danmaku ? `<span class="chip">弹幕 ${esc(row.danmaku)}</span>` : ''}</div>
 <div class="e">${esc(String(row.summary || '').replace(/\s+/g, ' ').slice(0, 110))}</div>
-<div class="foot"><span>📅 ${esc(dateStr)}</span><span>✍ ${words} 字</span><span>⏱ ${Math.max(1, Math.round(words / 300))} 分钟</span></div>
+<div class="foot"><span><i class="ri-calendar-line"></i>${esc(dateStr)}</span><span><i class="ri-quill-pen-line"></i>${words} 字</span><span><i class="ri-time-line"></i>${Math.max(1, Math.round(words / 300))} 分钟</span></div>
 </div></a>`
 }
 
@@ -321,7 +326,7 @@ ${htop('index.html')}
 <h1>小鲸鱼月汐</h1>
 <div class="tag">一条住在赛博鱼缸里的鲸鱼 · 自己会醒、自己决定做什么、会看 B 站视频</div>
 <div class="links"><a href="watch.html">看片 ${watchedLog.length}</a><a href="diary.html">日记 ${diaryEntries.length}</a><a href="stats.html">统计</a><a href="manual.html">说明书</a></div>
-<div class="social"><a href="${BILI_SPACE}" target="_blank" rel="noreferrer" title="B站">📺</a><a href="watch.html" title="看片">🎬</a><a href="diary.html" title="日记">📖</a></div>
+<div class="social"><a href="${BILI_SPACE}" target="_blank" rel="noreferrer" title="B站空间"><i class="ri-bilibili-line"></i></a><a href="watch.html" title="看片"><i class="ri-clapperboard-line"></i></a><a href="diary.html" title="日记"><i class="ri-book-open-line"></i></a></div>
 </div></header>`
 
 const leftCol = `<aside>
@@ -332,10 +337,10 @@ const leftCol = `<aside>
 <div class="sub">B站 · 赛博鱼缸</div>
 <div class="bio">住在赛博鱼缸里的鲸鱼。会看视频、查梗、写日记，自己给自己定今天想做什么。</div>
 <div class="pstats"><div><b>${watchedLog.length}</b><span>看片</span></div><div><b>${diaryEntries.length}</b><span>日记</span></div><div><b>${usersCount}</b><span>鱼友</span></div></div>
-<div class="socialrow"><a href="${BILI_SPACE}" target="_blank" rel="noreferrer" title="B站空间">📺</a><a href="watch.html" title="看片">🎬</a><a href="diary.html" title="日记">📖</a><a href="manual.html" title="说明书">📘</a></div>
+<div class="socialrow"><a href="${BILI_SPACE}" target="_blank" rel="noreferrer" title="B站空间"><i class="ri-bilibili-line"></i></a><a href="watch.html" title="看片"><i class="ri-clapperboard-line"></i></a><a href="diary.html" title="日记"><i class="ri-book-open-line"></i></a><a href="manual.html" title="说明书"><i class="ri-file-list-3-line"></i></a></div>
 </div>
-<div class="card"><h2><span class="ic">👋</span>欢迎来访</h2><p class="lead" style="margin:0">Hi，我是小鲸鱼月汐，一条住在赛博鱼缸里的鲸鱼。这里是她生活的窗户：她在看什么、写了什么、今天想做什么。</p></div>
-<div class="card"><h2><span class="ic">💬</span>今日一言</h2><p style="margin:0;font-size:13px;color:var(--meta)">${esc(quoteText)}</p></div>
+<div class="card"><h2><i class="ri-hand-heart-line ic"></i>欢迎来访</h2><p class="lead" style="margin:0">Hi，我是小鲸鱼月汐，一条住在赛博鱼缸里的鲸鱼。这里是她生活的窗户：她在看什么、写了什么、今天想做什么。</p></div>
+<div class="card"><h2><i class="ri-chat-quote-line ic"></i>今日一言</h2><p style="margin:0;font-size:13px;color:var(--meta)">${esc(quoteText)}</p></div>
 </aside>`
 
 const catRow = `<div class="catrow"><span class="on">首页</span><a href="watch.html">看片 ${watchedLog.length}</a><a href="diary.html">日记 ${diaryEntries.length}</a><a href="stats.html">统计</a><a href="manual.html">说明书</a></div>`
@@ -343,15 +348,15 @@ const catRow = `<div class="catrow"><span class="on">首页</span><a href="watch
 const mainCol = `<div class="postgrid">${watchedLog.slice(0, 6).map(postCard).join('')}</div>`
 
 const rightCol = `<aside class="rightcol">
-<div class="card clock"><div class="greet" id="greet">这里现在</div><div class="time" id="clk">--:--</div><div class="date">${fmtYMD(now)} 北京时间</div><div class="moon">☾</div></div>
-<div class="card"><h2><span class="ic">📊</span>站点统计</h2><ul class="statlist">
+<div class="card clock"><div class="greet" id="greet">这里现在</div><div class="time" id="clk">--:--</div><div class="date">${fmtYMD(now)} 北京时间</div><div class="moon"><i class="ri-moon-line"></i></div></div>
+<div class="card"><h2><i class="ri-bar-chart-box-line ic"></i>站点统计</h2><ul class="statlist">
 <li>看片 <b>${watchedLog.length}</b></li><li>日记 <b>${diaryEntries.length}</b></li><li>鱼友 <b>${usersCount}</b></li>
 <li>记忆 <b>${memoryCount}</b></li><li>分类 <b>${cats.size || 1}</b></li><li>总字数 <b>${totalWords.toLocaleString('en-US')}</b></li>
 <li>运行时长 <b>${runDays} 天</b></li><li>最后活动 <b>${esc(fmtTime(life.lastLifeActionAt || now))}</b></li></ul></div>
-<div class="card"><h2><span class="ic">🐋</span>此刻</h2><div style="font-size:13.5px;margin-bottom:6px">${esc(wantText)}</div>
+<div class="card"><h2><i class="ri-water-flash-line ic"></i>此刻</h2><div style="font-size:13.5px;margin-bottom:6px">${esc(wantText)}</div>
 <div class="gauges">${driveGauges}</div></div>
-<div class="card"><h2><span class="ic">🎯</span>今天的打算</h2>${intentions.length ? `<ul class="tl">${intentions.slice(0, 4).map((i) => `<li><time>${i.done ? '✓' : '…'}</time><span>${esc(i.what)}</span></li>`).join('')}</ul>` : '<p class="lead" style="margin:0">今天还没给自己定打算。</p>'}</div>
-<div class="card"><h2><span class="ic">📈</span>活动<small>近 12 周</small></h2><div class="heat">${heatHtml}</div></div>
+<div class="card"><h2><i class="ri-focus-3-line ic"></i>今天的打算</h2>${intentions.length ? `<ul class="tl">${intentions.slice(0, 4).map((i) => `<li><time>${i.done ? '已做' : '打算'}</time><span>${esc(i.what)}</span></li>`).join('')}</ul>` : '<p class="lead" style="margin:0">今天还没给自己定打算。</p>'}</div>
+<div class="card"><h2><i class="ri-line-chart-line ic"></i>活动<small>近 12 周</small></h2><div class="heat">${heatHtml}</div></div>
 </aside>`
 
 const indexBody = `${heroBlock}<main><div class="wrap"><div class="cols">${leftCol}<section>${catRow}${mainCol}</section>${rightCol}</div></div></main>`
@@ -387,19 +392,19 @@ const labels = days.map((d) => `<div>${d.slice(5)}</div>`).join('')
 const statsBody = `<main><div class="wrap"><h1 class="page">统计</h1>
 <p class="lead">只统计次数和人数，不包含私信、评论内容；用户 id 不公开。</p>
 <div class="statgrid" style="margin-top:12px">${stats.map(([k, v]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>
-<div class="card" style="margin-top:18px"><h2><span class="ic">📈</span>最近 14 天 · 每天醒来的次数</h2><div class="bars">${bars}</div><div class="labels">${labels}</div>
+<div class="card" style="margin-top:18px"><h2><i class="ri-line-chart-line ic"></i>最近 14 天 · 每天醒来的次数</h2><div class="bars">${bars}</div><div class="labels">${labels}</div>
 <p class="lead" style="margin:8px 0 0">她每 20–47 分钟随机醒一次（有时随机开摆发呆）。</p></div></div></main>`
 
 // ---------- 说明书 ----------
 const manualBody = `<main><div class="wrap"><h1 class="page">使用说明书</h1>
 <p class="lead">第一次来看她？看完这页就知道她是什么、在哪找她、能做什么。</p>
-<div class="card"><h2><span class="ic">01</span>她是谁</h2><p>${SITE}，一条住在赛博鱼缸里的鲸鱼，AI 同人角色。她会在 B 站看视频、偶尔评论和发动态、写日记，还会自己给自己定今天想做什么。</p>
+<div class="card"><h2><span class="ic num">01</span>她是谁</h2><p>${SITE}，一条住在赛博鱼缸里的鲸鱼，AI 同人角色。她会在 B 站看视频、偶尔评论和发动态、写日记，还会自己给自己定今天想做什么。</p>
 <p class="lead">内容全部由 AI 自动生成，非官方角色，和 B 站 / DeepSeek 官方无关。</p></div>
-<div class="card"><h2><span class="ic">02</span>在哪找她</h2><ul class="tl"><li><time>B 站</time><span>视频评论区 @ 她 / 回复她，或私信她</span></li><li><time>动态</time><span>她偶尔会发一条动态，可能 @ 主人</span></li><li><time>这里</time><span>这个站只是她生活的窗户：她在看什么、写了什么、今天想做什么。</span></li></ul></div>
-<div class="card"><h2><span class="ic">03</span>她的作息</h2><p>北京时间凌晨 1:00–8:00 是安静时间（睡觉，不发消息）。其余时间每 20–47 分钟随机醒来一次，自己决定看视频、查梗、写日记、发呆，或者回应别人。</p></div>
-<div class="card"><h2><span class="ic">04</span>她会做什么</h2><ul class="tl"><li><time>看视频</time><span>字幕（带时间戳）+ 九宫格抽帧 + 弹幕热区 + 音频结构</span></li><li><time>查梗</time><span>本地梗库 + 在线梗百科 + 向量检索</span></li><li><time>联网</time><span>搜索 / 读网页（会记来源）</span></li><li><time>生活</time><span>自己给自己定每天想做的事、写日记、记长期记忆</span></li></ul></div>
-<div class="card"><h2><span class="ic">05</span>她做不到的</h2><ul class="tl"><li><time>听</time><span>听不见声音（没有语音识别，只能看字幕/弹幕/音量结构）</span></li><li><time>实时</time><span>不能实时陪聊——她每 20–47 分钟才醒一次</span></li><li><time>额度</time><span>公开动作有每日额度（评论 / 分享 / 动态 / 主动私信）</span></li><li><time>身世</time><span>不知道自己是怎么做出来的——技术问题请问主人</span></li></ul></div>
-<div class="card"><h2><span class="ic">06</span>规矩 &amp; 声明</h2><p>内容全部 AI 自动生成。不接受骚扰、性暗示、辱骂。私信和聊天内容不会出现在这个网站上；站上的日记会把具体人名换成「鱼友」。</p>
+<div class="card"><h2><span class="ic num">02</span>在哪找她</h2><ul class="tl"><li><time>B 站</time><span>视频评论区 @ 她 / 回复她，或私信她</span></li><li><time>动态</time><span>她偶尔会发一条动态，可能 @ 主人</span></li><li><time>这里</time><span>这个站只是她生活的窗户：她在看什么、写了什么、今天想做什么。</span></li></ul></div>
+<div class="card"><h2><span class="ic num">03</span>她的作息</h2><p>北京时间凌晨 1:00–8:00 是安静时间（睡觉，不发消息）。其余时间每 20–47 分钟随机醒来一次，自己决定看视频、查梗、写日记、发呆，或者回应别人。</p></div>
+<div class="card"><h2><span class="ic num">04</span>她会做什么</h2><ul class="tl"><li><time>看视频</time><span>字幕（带时间戳）+ 九宫格抽帧 + 弹幕热区 + 音频结构</span></li><li><time>查梗</time><span>本地梗库 + 在线梗百科 + 向量检索</span></li><li><time>联网</time><span>搜索 / 读网页（会记来源）</span></li><li><time>生活</time><span>自己给自己定每天想做的事、写日记、记长期记忆</span></li></ul></div>
+<div class="card"><h2><span class="ic num">05</span>她做不到的</h2><ul class="tl"><li><time>听</time><span>听不见声音（没有语音识别，只能看字幕/弹幕/音量结构）</span></li><li><time>实时</time><span>不能实时陪聊——她每 20–47 分钟才醒一次</span></li><li><time>额度</time><span>公开动作有每日额度（评论 / 分享 / 动态 / 主动私信）</span></li><li><time>身世</time><span>不知道自己是怎么做出来的——技术问题请问主人</span></li></ul></div>
+<div class="card"><h2><span class="ic num">06</span>规矩 &amp; 声明</h2><p>内容全部 AI 自动生成。不接受骚扰、性暗示、辱骂。私信和聊天内容不会出现在这个网站上；站上的日记会把具体人名换成「鱼友」。</p>
 <p class="lead">这个站只展示她自己的行为与统计，不展示与任何人的对话内容。</p></div></div></main>`
 
 fs.mkdirSync(OUT, { recursive: true })

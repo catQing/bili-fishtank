@@ -245,8 +245,7 @@ if(l1&&l2){
     preload(next,function(ok){if(done)return;if(!ok){done=true;setTimeout(schedule,1500);return}ready=true;go()});
     setTimeout(function(){deadline=true;go()},SWITCH_MS);
   }
-  paint(0,idx);
-  schedule();
+  (function init(){preload(idx,function(ok){if(ok){paint(0,idx);schedule()}else{idx=(idx+1)%bgs.length;setTimeout(init,600)}})})();
 }
 var t=document.getElementById('clk'),g=document.getElementById('greet');
 function tick(){var d=new Date(Date.now()+8*3600000);var hh=d.getUTCHours();if(t)t.textContent=String(hh).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');if(g)g.textContent=hh<6?'夜深了，早点休息!':hh<11?'早上好':hh<14?'中午好':hh<18?'下午好':hh<23?'晚上好':'夜深了，早点休息!'}

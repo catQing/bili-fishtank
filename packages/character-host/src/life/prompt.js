@@ -38,7 +38,7 @@ export function buildLifePrompt({
   blocks.push(`[现在]\n${time}（北京时间）· 你在鱼缸角落`)
   blocks.push(`[你的状态]\n${narrateDrives(d)}（精力 ${d.energy.toFixed(2)} · 社交 ${d.social.toFixed(2)} · 无聊 ${d.boredom.toFixed(2)} · 好奇 ${d.curiosity.toFixed(2)}）`)
   blocks.push(`[今天还能做]\n${fmtQuotas(quotas)}`)
-  if (watched?.title) blocks.push(`[正在看的视频]\n《${watched.title}》（${watched.bvid}）`)
+  if (watched?.title) blocks.push(`[正在看的视频]\n《${watched.title}》（${watched.bvid}）${watched.commented ? '——这个视频已经评论过了，别再对它 bili_share_comment；想看新视频就 bili_browse 挑一个 commented=false 的' : ''}`)
   if (Array.isArray(recentActions) && recentActions.length > 0) {
     blocks.push(`[你最近做过]\n${recentActions.map((a) => `- ${clock(a.at)} ${a.type}${a.detail ? `：${a.detail}` : ''}`).join('\n')}`)
   }

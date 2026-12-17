@@ -10,7 +10,7 @@
 export function lifeToolCatalog() {
   return [
     'bili_state — 看当前时间、驱力、今日额度、正在看的视频（无参数）',
-    'bili_browse {limit?} — 刷热门，返回若干视频（bvid/标题/分类）',
+    'bili_browse {limit?} — 刷热门，返回若干视频（bvid/标题/分类/commented：true 表示这个视频已经评论过、不能再拿去 bili_share_comment）',
     'bili_watch {bvid} — 看一个视频（字幕+画面+热评），它会变成"正在看的视频"',
     'bili_comments {bvid, limit?} — 读某个视频的热门评论',
     'meme_search {text} — 查梗（梗库/梗百科/RAG 向量/近音）',

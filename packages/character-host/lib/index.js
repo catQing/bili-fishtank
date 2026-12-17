@@ -1366,10 +1366,15 @@ export function apply(ctx, options = {}) {
           const result = await runBili(['popular', '--ps', String(limit)])
           if (!result?.ok || !Array.isArray(result.data?.videos)) return lifeError('BILI_ERROR', String(result?.message ?? '读取热门失败'))
           const videos = result.data.videos.slice(0, 10).map((v) => ({
-            bvid: v.bvid, title: String(v.title ?? '').slice(0, 60), category: v.category, desc: String(v.desc ?? '').slice(0, 50)
+            bvid: v.bvid,
+            title: String(v.title ?? '').slice(0, 60),
+            category: v.category,
+            desc: String(v.desc ?? '').slice(0, 50),
+            commented: (life.commentBvids ?? []).includes(v.bvid),
+            watched: (life.watchedHistory ?? []).includes(v.bvid)
           }))
           noteAction('browse', `${videos.length} 条`, at)
-          return { ok: true, videos }
+          return { ok: true, videos, note: 'commented=true 的视频已经评论过，别选它去 bili_share_comment；挑一个 commented=false 的' }
         }
         case 'bili_watch': {
           const bvid = String(args.bvid ?? '').trim()
@@ -1408,13 +1413,15 @@ export function apply(ctx, options = {}) {
               try { rememberLookupMeme(found) } catch {}
             }
           } catch {}
+          const alreadyCommented = (life.commentBvids ?? []).includes(bvid)
           return {
             ok: true,
             bvid,
             title: video.title,
             summary: summary.slice(0, 1600),
             comments: (watched.comments ?? []).slice(0, 3).map((row) => String(row?.text ?? '').slice(0, 120)),
-            meme
+            meme,
+            ...(alreadyCommented ? { note: '这个视频之前已经评论过，不能再 bili_share_comment——换一个没评论过的' } : {})
           }
         }
         case 'bili_comments': {
@@ -1520,7 +1527,7 @@ export function apply(ctx, options = {}) {
           const video = life.lastWatched
           if (!video?.bvid || !video?.aid) return lifeError('NO_VIDEO', '你还没看视频——先用 bili_watch 看一个')
           if ((life.mentionBvids ?? []).includes(video.bvid)) return lifeError('ALREADY_MENTIONED', '这个视频已经在评论区 @ 过主人了')
-          if ((life.commentBvids ?? []).includes(video.bvid)) return lifeError('ALREADY_COMMENTED', '这个视频你已经评论过了，再发会重复')
+          if ((life.commentBvids ?? []).includes(video.bvid)) return lifeError('ALREADY_COMMENTED', '这个视频你已经评论过了——换一个没评论过的视频（bili_browse 看 commented=false 的 → bili_watch）再分享')
           if (life.mentionDay !== day) { life.mentionDay = day; life.mentionCount = 0 }
           const max = Number(config.shareDailyMax ?? 6)
           if ((life.mentionCount ?? 0) >= max) return lifeError('DAILY_LIMIT', `今天的评论区 @ 主人额度用完了（${life.mentionCount}/${max}），明天 0 点重置`)
@@ -1665,7 +1672,9 @@ export function apply(ctx, options = {}) {
         drives: normalizeDrives(life.drives),
         quotas: lifeQuotasNow(),
         recentActions: (life.recentActions ?? []).slice(-6),
-        watched: life.lastWatched ? { bvid: life.lastWatched.bvid, title: life.lastWatched.title } : null,
+        watched: life.lastWatched
+          ? { bvid: life.lastWatched.bvid, title: life.lastWatched.title, commented: (life.commentBvids ?? []).includes(life.lastWatched.bvid) }
+          : null,
         intentions,
         memories,
         memes

@@ -36,3 +36,15 @@ test('outbox stores effects until acknowledged', async () => {
   await outbox.mark(id, 'sent', { receipt: 'rpid_1' })
   assert.equal((await outbox.list())[0].status, 'sent')
 })
+
+test('inbox pending picks up appended lines incrementally', async () => {
+  const dir = tempDir()
+  const inbox = createInbox(dir)
+  await inbox.append({ eventId: 'e1', type: 'comment.received' })
+  assert.deepEqual((await inbox.pending()).map((row) => row.eventId), ['e1'])
+  await inbox.append({ eventId: 'e2', type: 'comment.received' })
+  assert.deepEqual((await inbox.pending()).map((row) => row.eventId), ['e1', 'e2'])
+  // 外部（另一个进程）追加的新行也要能读到
+  fs.appendFileSync(path.join(dir, 'inbox.jsonl'), JSON.stringify({ eventId: 'e3' }) + '\n')
+  assert.deepEqual((await inbox.pending()).map((row) => row.eventId), ['e1', 'e2', 'e3'])
+})

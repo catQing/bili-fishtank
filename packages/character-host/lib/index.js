@@ -506,9 +506,22 @@ export function apply(ctx, options = {}) {
     await memoryStore.markRecalled(keyword.map((memory) => memory.id))
     return keyword
   }
+  // 2026-12-17：以前每次 poll 都重写全部 4075 个用户档案（~3 秒）；现在只写真的变了的
+  const persistedUserSnapshots = new Map()
+  for (const [uid, profile] of Object.entries(users)) {
+    try { persistedUserSnapshots.set(String(uid), JSON.stringify(profile)) } catch {}
+  }
   const persist = (state) => {
     writeJsonAtomic(paths.life, state.life)
-    for (const profile of Object.values(state.users ?? {})) writeUser(paths.users, profile)
+    for (const profile of Object.values(state.users ?? {})) {
+      const uid = String(profile?.uid ?? '')
+      if (uid === '') continue
+      let json
+      try { json = JSON.stringify(profile) } catch { continue }
+      if (persistedUserSnapshots.get(uid) === json) continue
+      writeUser(paths.users, profile)
+      persistedUserSnapshots.set(uid, json)
+    }
   }
 
   const apiDisposers = []
@@ -1838,13 +1851,19 @@ export function apply(ctx, options = {}) {
   let dmPush = null
   let pushStatus = { transport: 'websocket', phase: 'disabled' }
   let pushTimer = null
+  let lastIngestStartedAt = 0
+  // 2026-12-17：push 通知可能来的很密（每来一条就 queueIngest），合并成最多每 15 秒跑一轮
+  const PUSH_INGEST_MIN_GAP_MS = 15000
 
   function queueIngest(trigger) {
     if (pushTimer !== null) return
+    const wait = trigger === 'timer'
+      ? 300
+      : Math.max(300, PUSH_INGEST_MIN_GAP_MS - (Date.now() - lastIngestStartedAt))
     pushTimer = setTimeout(() => {
       pushTimer = null
       ingestOnce(trigger).catch((error) => logger('[character-host] push ingest failed', { error: String(error?.message ?? error) }))
-    }, 300)
+    }, wait)
   }
 
   function startDmPush(uid) {
@@ -1904,6 +1923,7 @@ export function apply(ctx, options = {}) {
     ingestRunning = true
     try {
       const tickNow = Date.now()
+      lastIngestStartedAt = tickNow
       const drivesTouched = touchDrives(tickNow)
       if (config.lifeLoopEnabled === true && config.lifeDriveWakeEnabled !== false) {
         const d = normalizeDrives(life.drives)

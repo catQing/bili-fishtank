@@ -228,15 +228,24 @@ export function apply(ctx, options = {}) {
   life.drives = normalizeDrives(life.drives ?? { energy: life.mood.energy, social: life.mood.social, boredom: life.mood.boredom })
   life.drivesAt = Number(life.drivesAt) > 0 ? Number(life.drivesAt) : Date.now()
   if (!Array.isArray(life.recentActions)) life.recentActions = []
+  // 遗留字段（不再使用、一直堆到 190KB），加载时清掉
+  if (life.processedEvents !== undefined) delete life.processedEvents
 
   // 2026-12-17：life.json 账本化——每次写盘前备份上一版 + revision 递增
   let lifeRevision = Number(life.revision) || 0
-  function persistLife() {
+  let lastLifeBackupAt = 0
+  function backupLife() {
+    const nowMs = Date.now()
+    if (nowMs - lastLifeBackupAt < 300000) return
+    lastLifeBackupAt = nowMs
     try { if (fs.existsSync(paths.life)) fs.copyFileSync(paths.life, `${paths.life}.bak`) } catch {}
+  }
+  function persistLife() {
+    backupLife()
     lifeRevision += 1
     life.revision = lifeRevision
     life.revisionAt = Date.now()
-    persistLife()
+    writeJsonAtomic(paths.life, life)
   }
   function cleanupMedia(now = Date.now()) {
     if (now - Number(life.lastMediaCleanAt ?? 0) < 3600000) return
@@ -578,7 +587,7 @@ export function apply(ctx, options = {}) {
     try { persistedUserSnapshots.set(String(uid), JSON.stringify(profile)) } catch {}
   }
   const persist = (state) => {
-    try { if (fs.existsSync(paths.life)) fs.copyFileSync(paths.life, `${paths.life}.bak`) } catch {}
+    backupLife()
     if (state.life) {
       lifeRevision += 1
       state.life.revision = lifeRevision
@@ -2183,7 +2192,7 @@ export function apply(ctx, options = {}) {
       : Math.max(300, PUSH_INGEST_MIN_GAP_MS - (Date.now() - lastIngestStartedAt))
     pushTimer = setTimeout(() => {
       pushTimer = null
-      ingestOnce(trigger).catch((error) => logger('[character-host] push ingest failed', { error: String(error?.message ?? error) }))
+      ingestOnce(trigger).catch((error) => logger('[character-host] push ingest failed', { error: String(error?.message ?? error), stack: String(error?.stack ?? '').split('\n').slice(0, 6).join(' | ').slice(0, 600) }))
     }, wait)
   }
 

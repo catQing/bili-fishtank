@@ -81,7 +81,7 @@ export async function processInbox({
   const handled = new Set(life.handledEvents ?? [])
   const remember = (eventId) => {
     handled.add(eventId)
-    state.life.handledEvents = [...handled].slice(-5000)
+    state.life.handledEvents = [...handled].slice(-2500)
   }
   const pending = (await inbox.pending()).filter((event) => !handled.has(event.eventId)).slice(0, maxEvents)
   let processed = 0
@@ -359,7 +359,7 @@ export async function processInbox({
     }
   }
 
-  state.life.handledEvents = [...handled].slice(-5000)
+  state.life.handledEvents = [...handled].slice(-2500)
   persist?.(state)
   return { life: state.life, users: state.users, processed, replies }
 }

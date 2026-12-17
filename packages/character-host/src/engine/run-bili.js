@@ -22,7 +22,7 @@ export function createRunBili(cliPath, { execFileImpl = execFile, env = process.
           env,
           maxBuffer,
           encoding: 'utf8',
-          timeout: 60000,
+          timeout: args[0] === 'watch-deep' ? 300000 : 60000,
           windowsHide: true
         }, (error, output) => {
           if (error) {

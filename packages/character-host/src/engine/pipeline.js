@@ -149,9 +149,20 @@ export async function processInbox({
         profile.dmDay = day
         profile.dmRepliesToday = 0
       }
-      const perUserMax = Number(config.dmReplyDailyMaxPerUser ?? 5)
+      const ownerUid = String(config.ownerUid ?? '')
+      const isOwnerDm = ownerUid !== '' && String(uid) === ownerUid
+      // 2026-12-17：主人不受「每个用户每天回复上限」限制（之前主人第 6 条起会被静默丢掉）
+      const perUserMax = isOwnerDm ? Infinity : Number(config.dmReplyDailyMaxPerUser ?? 5)
       const globalMax = Number(config.dmReplyDailyMax ?? 30)
       if (config.dmReplyEnabled === false || (profile.dmRepliesToday ?? 0) >= perUserMax || (state.life.dmRepliesToday ?? 0) >= globalMax) {
+        logger('[character-host] 私信回复跳过（达上限）', {
+          uid,
+          owner: isOwnerDm,
+          userRepliesToday: profile.dmRepliesToday ?? 0,
+          perUserMax: isOwnerDm ? null : perUserMax,
+          globalRepliesToday: state.life.dmRepliesToday ?? 0,
+          globalMax
+        })
         remember(event.eventId)
         processed += 1
         persist?.(state)
@@ -331,6 +342,20 @@ export async function processInbox({
         details: error?.details ?? error?.data ?? null,
         stack: String(error?.stack ?? '').slice(0, 2000)
       })
+      // 2026-12-17：可重试的失败（模型流中断 / 超时）不要立刻把消息吞掉——下次轮询再试，最多 3 次
+      const failures = state.life.eventFailures && typeof state.life.eventFailures === 'object' ? { ...state.life.eventFailures } : {}
+      const attempts = (Number(failures[event.eventId]) || 0) + 1
+      failures[event.eventId] = attempts
+      const keys = Object.keys(failures)
+      if (keys.length > 200) {
+        for (const key of keys.slice(0, keys.length - 200)) delete failures[key]
+      }
+      state.life.eventFailures = failures
+      if (attempts >= 3) {
+        remember(event.eventId)
+        logger('[character-host] 事件重试次数用尽，放弃', { eventId: event.eventId, attempts })
+      }
+      persist?.(state)
     }
   }
 

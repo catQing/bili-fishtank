@@ -318,3 +318,30 @@ test('dispatcher posts a dynamic and records its id', async () => {
   assert.equal(outbox.rows[0].status, 'sent')
   assert.equal(outbox.rows[0].receipt, '9007199254740993')
 })
+
+test('DSH adapter retries once when the turn ends with an error', async () => {
+  let calls = 0
+  const controller = { async prompt() { calls += 1; return { ok: true } } }
+  let waits = 0
+  const session = createDshSession({
+    controller,
+    sessionId: 'her',
+    waitForAssistant: async () => {
+      waits += 1
+      return waits === 1 ? { error: 'Incomplete JSON segment at the end', code: 'PI_AI_ERROR' } : '好'
+    }
+  })
+  const text = await session.prompt('hello')
+  assert.equal(text, '好')
+  assert.equal(calls, 2)
+})
+
+test('DSH adapter surfaces turn errors after the retry', async () => {
+  const controller = { async prompt() { return { ok: true } } }
+  const session = createDshSession({
+    controller,
+    sessionId: 'her',
+    waitForAssistant: async () => ({ error: 'Incomplete JSON segment at the end', code: 'PI_AI_ERROR' })
+  })
+  await assert.rejects(() => session.prompt('hello'), /turn error/)
+})

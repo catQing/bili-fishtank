@@ -100,14 +100,38 @@ export function createDshSession({ controller, sessionId = 'her', onSessionId, c
     }
     if (waiter) {
       const reply = await waiter
+      if (reply && typeof reply === 'object' && reply.error) {
+        const error = new Error(`turn error: ${reply.error}`)
+        error.code = reply.code ?? 'TURN_ERROR'
+        throw error
+      }
       if (typeof reply === 'string' && reply.trim() !== '') return reply
+      if (reply === null && !(typeof accepted === 'string' && accepted.trim() !== '')) {
+        throw Object.assign(new Error('assistant timeout'), { code: 'ASSISTANT_TIMEOUT' })
+      }
     }
     return accepted
   }
 
+  async function doPromptWithRetry(text, signal) {
+    let lastError = null
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        return await doPrompt(text, signal)
+      } catch (error) {
+        lastError = error
+        const message = String(error?.message ?? error)
+        const retryable = /turn error|PI_AI_ERROR|Incomplete JSON|ASSISTANT_TIMEOUT/i.test(message)
+        if (attempt >= 1 || !retryable) throw error
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+      }
+    }
+    throw lastError
+  }
+
   return {
     prompt(text, signal) {
-      const job = tail.then(() => doPrompt(text, signal), () => doPrompt(text, signal))
+      const job = tail.then(() => doPromptWithRetry(text, signal), () => doPromptWithRetry(text, signal))
       tail = job.catch(() => {})
       return job
     },

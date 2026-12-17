@@ -225,13 +225,25 @@ export function apply(ctx, options = {}) {
   }
   const removeSessionEvents = typeof ctx.on === 'function'
     ? ctx.on('session/event', (session, event) => {
-        if (event?.type !== 'assistant/message') return
         const id = String(session?.id ?? session?.sessionId ?? session?.header?.id ?? '')
         const waiter = assistantWaiters.get(id)
           ?? (assistantWaiters.size === 1 ? [...assistantWaiters.values()][0] : null)
         if (!waiter) return
-        const text = assistantText(event)
-        if (text.trim() !== '') waiter(text)
+        if (event?.type === 'assistant/message') {
+          const text = assistantText(event)
+          if (text.trim() !== '') waiter(text)
+          return
+        }
+        // 2026-12-17：模型流报错 / turn 以 error 结束时立即让等待方知道，别干等到超时把消息吞掉
+        if (event?.type === 'turn/end') {
+          const reason = event?.data?.reason
+          if (reason && reason.kind === 'error') {
+            waiter({
+              error: String(reason?.error?.message ?? 'turn error').slice(0, 200),
+              code: String(reason?.error?.code ?? 'TURN_ERROR')
+            })
+          }
+        }
       })
     : null
   function waitForAssistant(id, signal) {

@@ -635,3 +635,80 @@ test('resolveVideoContext is not called when the video is already the last watch
   assert.equal(calls, 0)
   assert.match(prompt, /刚看过的视频摘要/)
 })
+
+test('owner DMs ignore the per-user daily cap', async () => {
+  let prompts = 0
+  const profile = initialUserProfile('9')
+  profile.dmDay = '2026-12-06'
+  profile.dmRepliesToday = 5
+  const life = initialLifeState()
+  life.dmDay = '2026-12-06'
+  life.dmRepliesToday = 1
+  const result = await processInbox({
+    inbox: memoryInbox([event({
+      eventId: 'e4owner',
+      type: 'dm.received',
+      actor: { uid: '9' },
+      occurredAt: '2026-12-06T01:59:30+08:00',
+      target: { kind: 'dm', oid: '9', type: 1 },
+      payload: { text: '在吗' }
+    })]),
+    life,
+    users: { 9: profile },
+    session: { prompt: async () => { prompts += 1; return '{"action":"reply","text":"在","reason":"x"}' } },
+    dispatcher: { sendDm: async () => ({ ok: true }) },
+    config: { ...config, dmReplyDailyMaxPerUser: 5 },
+    now: NOW,
+    random: () => 0
+  })
+  assert.equal(prompts, 1)
+  assert.equal(result.replies, 1)
+  assert.equal(result.users['9'].dmRepliesToday, 6)
+})
+
+test('a failing turn leaves the DM event for a retry instead of dropping it', async () => {
+  const life = initialLifeState()
+  const result = await processInbox({
+    inbox: memoryInbox([event({
+      eventId: 'e4retry',
+      type: 'dm.received',
+      actor: { uid: '10001' },
+      occurredAt: '2026-12-06T01:59:30+08:00',
+      target: { kind: 'dm', oid: '10001', type: 1 },
+      payload: { text: '在吗' }
+    })]),
+    life,
+    users: {},
+    session: { prompt: async () => { throw new Error('turn error: Incomplete JSON segment at the end') } },
+    dispatcher: { sendDm: async () => ({ ok: true }) },
+    config,
+    now: NOW,
+    random: () => 0
+  })
+  assert.equal(result.life.handledEvents.includes('e4retry'), false)
+  assert.equal(result.life.eventFailures.e4retry, 1)
+})
+
+test('an event is given up after three failed attempts', async () => {
+  const life = initialLifeState()
+  life.eventFailures = { e4give: 2 }
+  const result = await processInbox({
+    inbox: memoryInbox([event({
+      eventId: 'e4give',
+      type: 'dm.received',
+      actor: { uid: '10001' },
+      occurredAt: '2026-12-06T01:59:30+08:00',
+      target: { kind: 'dm', oid: '10001', type: 1 },
+      payload: { text: '在吗' }
+    })]),
+    life,
+    users: {},
+    session: { prompt: async () => { throw new Error('turn error: boom') } },
+    dispatcher: { sendDm: async () => ({ ok: true }) },
+    config,
+    now: NOW,
+    random: () => 0
+  })
+  assert.equal(result.life.handledEvents.includes('e4give'), true)
+  assert.equal(result.life.eventFailures.e4give, 3)
+})

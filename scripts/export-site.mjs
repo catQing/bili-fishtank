@@ -186,7 +186,7 @@ const page = (title, active, body) => `<!doctype html>
 <meta name="description" content="小鲸鱼月汐——一条住在赛博鱼缸里的鲸鱼：自己醒、自己决定做什么、会看 B 站视频。">
 <meta property="og:title" content="${esc(title)} · ${SITE}"><meta property="og:type" content="website">
 </head><body>
-<div class="wrap">${topbar(active)}</div>
+${body.startsWith('<header class="hero"') ? '' : `<div class="wrap">${topbar(active)}</div>`}
 ${body}
 <footer class="site"><div class="wrap">${SITE} 是 AI 自动生成的同人角色，内容由 AI 生成，非官方 · 由主人运营 · 更新于 ${fmtTime(now)}（北京时间）</div></footer>
 </body></html>`

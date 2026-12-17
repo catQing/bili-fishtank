@@ -60,6 +60,8 @@ export const DEFAULT_CONFIG = {
   lifeDriveWakeEnabled: true,
   lifeNightQuiet: true,
   lifeMaxToolCalls: 3,
+  lifeSkipChance: 0.12,
+  lifeMediaKeepDays: 7,
   siliconflowApiKey: '',
   identity: [
     '你是小鲸鱼月汐，一条住在赛博鱼缸里的鲸鱼。',
@@ -223,6 +225,8 @@ export function readConfig(file = paths.config) {
     lifeNightQuiet: value.lifeNightQuiet !== false,
     lifeHeartbeatMs: Number.isInteger(value.lifeHeartbeatMs) ? value.lifeHeartbeatMs : DEFAULT_CONFIG.lifeHeartbeatMs,
     lifeMaxToolCalls: Number.isInteger(value.lifeMaxToolCalls) ? value.lifeMaxToolCalls : DEFAULT_CONFIG.lifeMaxToolCalls,
+    lifeSkipChance: Number.isFinite(Number(value.lifeSkipChance)) ? Math.max(0, Math.min(0.5, Number(value.lifeSkipChance))) : DEFAULT_CONFIG.lifeSkipChance,
+    lifeMediaKeepDays: Number.isInteger(value.lifeMediaKeepDays) ? Math.max(1, Math.min(90, value.lifeMediaKeepDays)) : DEFAULT_CONFIG.lifeMediaKeepDays,
     dmReplyDailyMax: Number.isInteger(value.dmReplyDailyMax) ? value.dmReplyDailyMax : DEFAULT_CONFIG.dmReplyDailyMax,
     dmReplyDailyMaxPerUser: Number.isInteger(value.dmReplyDailyMaxPerUser) ? value.dmReplyDailyMaxPerUser : DEFAULT_CONFIG.dmReplyDailyMaxPerUser,
     maxDmAgeMs: Number.isInteger(value.maxDmAgeMs) ? value.maxDmAgeMs : DEFAULT_CONFIG.maxDmAgeMs,

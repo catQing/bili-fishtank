@@ -210,7 +210,14 @@ export function apply(ctx, options = {}) {
     handledEvents: [],
     paused: false
   }
-  const stored = readJson(paths.life, {})
+  let stored = readJson(paths.life, {})
+  if (!stored || Object.keys(stored).length === 0) {
+    const backup = readJson(`${paths.life}.bak`, {})
+    if (backup && Object.keys(backup).length > 0) {
+      stored = backup
+      logger('[character-host] life.json 读取失败，已从 life.json.bak 恢复')
+    }
+  }
   let life = {
     ...defaults,
     ...stored,
@@ -221,6 +228,39 @@ export function apply(ctx, options = {}) {
   life.drives = normalizeDrives(life.drives ?? { energy: life.mood.energy, social: life.mood.social, boredom: life.mood.boredom })
   life.drivesAt = Number(life.drivesAt) > 0 ? Number(life.drivesAt) : Date.now()
   if (!Array.isArray(life.recentActions)) life.recentActions = []
+
+  // 2026-12-17：life.json 账本化——每次写盘前备份上一版 + revision 递增
+  let lifeRevision = Number(life.revision) || 0
+  function persistLife() {
+    try { if (fs.existsSync(paths.life)) fs.copyFileSync(paths.life, `${paths.life}.bak`) } catch {}
+    lifeRevision += 1
+    life.revision = lifeRevision
+    life.revisionAt = Date.now()
+    persistLife()
+  }
+  function cleanupMedia(now = Date.now()) {
+    if (now - Number(life.lastMediaCleanAt ?? 0) < 3600000) return
+    life.lastMediaCleanAt = now
+    const keepDays = Math.max(1, Number(config.lifeMediaKeepDays ?? 7))
+    try {
+      const framesRoot = path.join(paths.media, 'frames')
+      if (fs.existsSync(framesRoot)) {
+        for (const name of fs.readdirSync(framesRoot)) {
+          const dir = path.join(framesRoot, name)
+          try { if (now - fs.statSync(dir).mtimeMs > keepDays * 86400000) fs.rmSync(dir, { recursive: true, force: true }) } catch {}
+        }
+      }
+    } catch {}
+    try {
+      const dl = '/var/lib/gopeed/downloads'
+      if (fs.existsSync(dl)) {
+        for (const name of fs.readdirSync(dl)) {
+          const file = path.join(dl, name)
+          try { if (now - fs.statSync(file).mtimeMs > 86400000) fs.rmSync(file, { force: true }) } catch {}
+        }
+      }
+    } catch {}
+  }
 
   function touchDrives(now = Date.now()) {
     const prevAt = Number(life.drivesAt ?? 0)
@@ -538,6 +578,12 @@ export function apply(ctx, options = {}) {
     try { persistedUserSnapshots.set(String(uid), JSON.stringify(profile)) } catch {}
   }
   const persist = (state) => {
+    try { if (fs.existsSync(paths.life)) fs.copyFileSync(paths.life, `${paths.life}.bak`) } catch {}
+    if (state.life) {
+      lifeRevision += 1
+      state.life.revision = lifeRevision
+      state.life.revisionAt = Date.now()
+    }
     writeJsonAtomic(paths.life, state.life)
     for (const profile of Object.values(state.users ?? {})) {
       const uid = String(profile?.uid ?? '')
@@ -847,7 +893,7 @@ export function apply(ctx, options = {}) {
         if (req.method !== 'POST') return sendJson(res, 405, { ok: false, message: 'method not allowed' })
         if (!sameSite(req)) return sendJson(res, 403, { ok: false, message: 'untrusted origin' })
         life.paused = action === 'pause'
-        writeJsonAtomic(paths.life, life)
+        persistLife()
         sendJson(res, 200, { ok: true, data: { paused: life.paused } })
       })
     }
@@ -1110,7 +1156,7 @@ export function apply(ctx, options = {}) {
       logger(`[character-host] 热门视频读取失败: ${result?.code ?? 'UNKNOWN'} ${result?.message ?? ''}`)
       warnedBrowse = true
     }
-    writeJsonAtomic(paths.life, life)
+    persistLife()
   }
 
   async function maybeRefineInterests(now) {
@@ -1118,7 +1164,7 @@ export function apply(ctx, options = {}) {
     const watched = (life.watchedLog ?? []).slice(-20)
     if (watched.length < 3) {
       life.lastInterestUpdateAt = now
-      writeJsonAtomic(paths.life, life)
+      persistLife()
       return
     }
     const prompt = [
@@ -1137,7 +1183,7 @@ export function apply(ctx, options = {}) {
       logger('[character-host] interests updated', { interests: parsed.interests })
     }
     life.lastInterestUpdateAt = now
-    writeJsonAtomic(paths.life, life)
+    persistLife()
   }
 
   async function maybeShare(now) {
@@ -1159,7 +1205,7 @@ export function apply(ctx, options = {}) {
     life.lastShareAt = now
     if (Math.random() > watchCommentChance(life.mood)) {
       logger('[character-host] share skipped', { bvid: video.bvid, reason: 'mood' })
-      writeJsonAtomic(paths.life, life)
+      persistLife()
       return
     }
 
@@ -1176,7 +1222,7 @@ export function apply(ctx, options = {}) {
     const decision = parseShareDraft(await extractText(response))
     if (!decision.ok || decision.value.action === 'skip') {
       logger('[character-host] share skipped', { bvid: video.bvid, reason: decision.reason ?? decision.value?.reason })
-      writeJsonAtomic(paths.life, life)
+      persistLife()
       return
     }
 
@@ -1192,7 +1238,7 @@ export function apply(ctx, options = {}) {
       sent = await dispatcher.sendDm({ toUid: owner, message: text })
     } else if ((life.commentBvids ?? []).includes(video.bvid)) {
       logger('[character-host] share comment skipped: already commented', { bvid: video.bvid })
-      writeJsonAtomic(paths.life, life)
+      persistLife()
       return
     } else {
       const name = await resolveOwnerName()
@@ -1208,7 +1254,7 @@ export function apply(ctx, options = {}) {
     } else {
       logger('[character-host] share failed', { bvid: video.bvid, channel, code: sent?.code ?? 'UNKNOWN', message: sent?.message ?? '' })
     }
-    writeJsonAtomic(paths.life, life)
+    persistLife()
   }
 
   async function maybeExtractMemory(now) {
@@ -1223,7 +1269,7 @@ export function apply(ctx, options = {}) {
       .filter((event) => event.text.trim() !== '')
     if (sourceEvents.length === 0) {
       life.lastMemoryExtractAt = now
-      writeJsonAtomic(paths.life, life)
+      persistLife()
       return
     }
 
@@ -1269,7 +1315,7 @@ export function apply(ctx, options = {}) {
       }
     }
     life.lastMemoryExtractAt = now
-    writeJsonAtomic(paths.life, life)
+    persistLife()
   }
 
   async function maybeForget(now) {
@@ -1286,7 +1332,7 @@ export function apply(ctx, options = {}) {
       logger(`[character-host] 遗忘 ${actions.length} 条记忆`)
     }
     life.lastForgetAt = now
-    writeJsonAtomic(paths.life, life)
+    persistLife()
   }
 
   async function maybeWriteDiary(now) {
@@ -1304,7 +1350,7 @@ export function apply(ctx, options = {}) {
       .filter((source) => source.text.trim() !== '')
     if (sources.length < 2) {
       life.lastDiaryAt = now
-      writeJsonAtomic(paths.life, life)
+      persistLife()
       return
     }
 
@@ -1328,7 +1374,7 @@ export function apply(ctx, options = {}) {
       noteAction('diary', '', now)
     }
     life.lastDiaryAt = now
-    writeJsonAtomic(paths.life, life)
+    persistLife()
   }
 
   function memeEmbeddingText(row) {
@@ -1840,6 +1886,18 @@ export function apply(ctx, options = {}) {
     lifeLoopRunning = true
     try {
       touchDrives(now)
+      cleanupMedia(now)
+      // 随机开摆：不是每次心跳都干活（0=关闭）
+      const skipChance = Math.max(0, Math.min(0.5, Number(config.lifeSkipChance ?? 0.12)))
+      if (wake !== 'manual' && skipChance > 0 && Math.random() < skipChance) {
+        const reason = '今天有点懒得动，先发会儿呆'
+        life.wakeLog = [...(life.wakeLog ?? []), { at: now, wake, ok: true, idle: true, steps: 0, failed: 0, skipped: true }].slice(-200)
+        life.lastLifeWakeAt = now
+        noteAction('idle', reason, now)
+        logger('[character-host] 生活循环', { wake, ok: true, steps: [], idle: reason, reason: null, skipped: true })
+        persistLife()
+        return
+      }
       await maybePlanDay(now)
       const tools = createLifeTools(now)
       const executeTool = async (tool, args) => {
@@ -1897,7 +1955,7 @@ export function apply(ctx, options = {}) {
         raw: result.raw ?? null,
         maxed: result.maxed === true
       })
-      writeJsonAtomic(paths.life, life)
+      persistLife()
     } catch (error) {
       logger(`[character-host] 生活循环失败: ${String(error?.message ?? error).slice(0, 160)}`)
     } finally {
@@ -1936,7 +1994,7 @@ export function apply(ctx, options = {}) {
         logger('[character-host] 今日打算', { intentions: list })
       }
     } catch {}
-    writeJsonAtomic(paths.life, life)
+    persistLife()
   }
 
   async function maybeLifeReview(now) {
@@ -1948,7 +2006,7 @@ export function apply(ctx, options = {}) {
     life.lastLifeReviewDay = day
     life.lastLifeReviewAt = now
     if (actions.length === 0) {
-      writeJsonAtomic(paths.life, life)
+      persistLife()
       return
     }
     try {
@@ -1977,7 +2035,7 @@ export function apply(ctx, options = {}) {
       }
       life.lessonLog = []
     } catch {}
-    writeJsonAtomic(paths.life, life)
+    persistLife()
   }
 
   async function maybeLearnMemes(now) {
@@ -2106,7 +2164,7 @@ export function apply(ctx, options = {}) {
     } catch {}
     life.memeTriedTerms = [...new Set([...(life.memeTriedTerms ?? []), ...picked])].slice(-300)
     life.lastMemeLearnAt = now
-    writeJsonAtomic(paths.life, life)
+    persistLife()
   }
 
   let ingestRunning = false
@@ -2249,7 +2307,7 @@ export function apply(ctx, options = {}) {
       await maybeLearnMemes(Date.now())
       await maybeRefineInterests(Date.now())
       if (config.lifeLoopEnabled === true) await maybeLifeReview(Date.now())
-      if (drivesTouched) writeJsonAtomic(paths.life, life)
+      if (drivesTouched) persistLife()
     } finally {
       ingestRunning = false
       if (ingestQueued) {
@@ -2269,7 +2327,7 @@ export function apply(ctx, options = {}) {
     onTick: async (now) => {
       if (refreshPause() || config.proactive === false) return
       life.mood = driftMood(life.mood, { baseline: life.baseline, now })
-      writeJsonAtomic(paths.life, life)
+      persistLife()
       if (config.lifeLoopEnabled === true) return
       const day = todayInShanghai(now)
       if (life.postsDay !== day) {
@@ -2325,16 +2383,30 @@ export function apply(ctx, options = {}) {
           logger(`[character-host] 主动动态发送失败: ${sent?.code ?? 'UNKNOWN'}`)
         }
       }
-      writeJsonAtomic(paths.life, life)
+      persistLife()
     }
   })
 
-  const lifeLoopScheduler = createScheduler({
-    tickMs: Math.max(600000, Number(config.lifeHeartbeatMs) || 2700000),
-    onTick: () => {
-      runLifeLoop({ wake: 'heartbeat' }).catch((error) => logger(`[character-host] 生活循环失败: ${String(error?.message ?? error).slice(0, 160)}`))
+  // 2026-12-17：心跳加随机抖动（±35%），别整点醒
+  const lifeLoopScheduler = (() => {
+    let timer = null
+    let stopped = false
+    const base = Math.max(600000, Number(config.lifeHeartbeatMs) || 2700000)
+    const schedule = () => {
+      if (stopped) return
+      const jitter = base * 0.35
+      const delay = Math.max(60000, Math.round(base - jitter + Math.random() * jitter * 2))
+      timer = setTimeout(() => {
+        runLifeLoop({ wake: 'heartbeat' }).catch((error) => logger(`[character-host] 生活循环失败: ${String(error?.message ?? error).slice(0, 160)}`))
+        schedule()
+      }, delay)
+      timer.unref?.()
     }
-  })
+    return {
+      start() { if (!timer) schedule() },
+      stop() { stopped = true; if (timer) clearTimeout(timer); timer = null }
+    }
+  })()
   if (readers) {
     ingestScheduler.start()
   } else {

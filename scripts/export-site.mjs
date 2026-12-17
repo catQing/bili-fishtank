@@ -78,6 +78,21 @@ a{color:#7fd8ff;text-decoration:none}a:hover{text-decoration:underline}
 header.site{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:22px 0 6px}
 .brand{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:700;letter-spacing:1px;color:#fff}
 .brand .logo{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#9fe7ff,#2b6fd6 60%,#173a8a);display:grid;place-items:center;font-size:18px;box-shadow:0 0 0 2px rgba(159,231,255,.35)}
+.brand .avatar{width:36px;height:36px;border-radius:50%;object-fit:cover;display:block;background:#123b7a;box-shadow:0 0 0 2px #0b1846,0 0 0 3.5px rgba(159,231,255,.65)}
+.gauges{display:grid;grid-template-columns:1fr 1fr;gap:7px 20px;margin-top:10px}
+.gauge{display:flex;align-items:center;gap:8px;font-size:12px}
+.gauge .g-label{flex:0 0 54px;color:#6b6350}
+.gauge .g-bar{flex:1;height:6px;border-radius:99px;background:#e6d9b8;overflow:hidden}
+.gauge .g-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#2f7fe0,#63d6ff)}
+.gauge .g-num{flex:0 0 50px;text-align:right;font-variant-numeric:tabular-nums;color:#2b2a33}
+.paper.blue .gauge .g-label,.paper.blue .gauge .g-num{color:#9db4e6}
+.paper.blue .gauge .g-bar{background:#1c3467}
+.meta-line{font-size:12px;color:#6b6350;margin-top:10px;letter-spacing:.3px}
+.meta-line .sep{color:#c3b28a;margin:0 6px}
+.dm{display:inline-block;font-size:12px;color:#7a6a3f;border-bottom:1px dashed rgba(160,140,80,.65);margin:0 10px 4px 0;padding-bottom:1px}
+.paper.blue .dm{color:#bcd3ff;border-bottom-color:rgba(150,180,255,.5)}
+.mark{font-style:normal;font-size:11px;border-bottom:2px solid #c9a94f;color:#5a4713;margin:0 3px}
+.mark.deep{border-bottom-color:#3aa6c9;color:#1c5f77}
 nav{display:flex;flex-wrap:wrap;gap:4px}
 nav a{padding:6px 13px;border-radius:8px;color:#cfdcff;font-size:13px;border:1px solid transparent}
 nav a:hover{background:rgba(120,170,255,.12);text-decoration:none}
@@ -152,12 +167,13 @@ const NAV = [['index.html', '首页'], ['watch.html', '看片'], ['diary.html', 
 const layout = (title, active, body) => `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · ${SITE}</title><link rel="stylesheet" href="style.css">
+<link rel="icon" href="media/avatar.jpg"><link rel="apple-touch-icon" href="media/avatar.jpg">
 <meta name="description" content="小鲸鱼月汐——一条住在赛博鱼缸里的鲸鱼：自己醒、自己决定做什么、会看 B 站视频。">
 <meta property="og:title" content="${esc(title)} · ${SITE}"><meta property="og:type" content="website">
 </head><body>
 <div id="bg"></div><div class="stars"></div>
 <div class="wrap">
-<header class="site"><div class="brand"><span class="logo">🐋</span>${SITE}</div>
+<header class="site"><div class="brand"><img class="avatar" src="media/avatar.jpg" alt="小鲸鱼月汐头像">${SITE}</div>
 <nav>${NAV.map(([href, label]) => `<a class="${href === active ? 'on' : ''}" href="${href}">${label}</a>`).join('')}</nav>
 </header>
 <main>${body}</main>
@@ -179,15 +195,21 @@ ${lwSheet ? `<div style="flex:0 0 250px;max-width:100%;background:#fffdf6;paddin
 <div style="flex:1;min-width:220px">
 <div style="font-size:19px;font-weight:700;color:#1b2237">《${esc(lastWatched.title || lastWatched.bvid)}》</div>
 <div style="margin:6px 0;font-size:13px;color:#4a4636">${esc(String(lastWatched.summary || '').slice(0, 280))}</div>
-${Array.isArray(lastWatched.danmakuTop) && lastWatched.danmakuTop.length ? `<div class="chips">${lastWatched.danmakuTop.slice(0, 6).map((t) => `<span class="tag hot">${esc(t)}</span>`).join('')}</div>` : ''}
+${Array.isArray(lastWatched.danmakuTop) && lastWatched.danmakuTop.length ? `<div style="margin-top:6px">${lastWatched.danmakuTop.slice(0, 6).map((t) => `<span class="dm">${esc(t)}</span>`).join('')}</div>` : ''}
 <div style="margin-top:8px"><a class="btn blue" href="https://www.bilibili.com/video/${esc(lastWatched.bvid)}" target="_blank" rel="noreferrer">去 B 站看 ↗</a></div>
 </div></div></div>`
   : '<div class="paper"><div class="kicker dark">WATCHING</div><p class="muted" style="margin:6px 0 0">还没有看过视频。</p></div>'
 
-const quotaChips = [
+const pct = (used, max) => (Number(max) > 0 ? Math.min(100, Math.round((Number(used) / Number(max)) * 100)) : 0)
+const gauge = (label, value, max, text) => `<div class="gauge"><span class="g-label">${label}</span><span class="g-bar"><i style="width:${max > 0 ? Math.min(100, Math.round((value / max) * 100)) : (value * 100)}%"></i></span><span class="g-num">${text}</span></div>`
+const driveGauges = [
+  ['精力', Number(drives.energy ?? 0)], ['社交', Number(drives.social ?? 0)],
+  ['无聊', Number(drives.boredom ?? 0)], ['好奇', Number(drives.curiosity ?? 0)]
+].map(([label, v]) => gauge(label, v, 1, v.toFixed(2))).join('')
+const quotaGauges = [
   ['看视频', quotas.watches], ['评论', quotas.comments], ['分享', quotas.shares],
   ['评论区@', quotas.mentionShares], ['动态', quotas.dynamics], ['主动私信', quotas.dmProactive], ['日记', quotas.diaries]
-].map(([label, q]) => `<span class="tag">${label} ${q.used}/${q.max}</span>`).join('')
+].map(([label, q]) => gauge(label, Number(q.used), Number(q.max), `${q.used}/${q.max}`)).join('')
 
 const intentionsHtml = intentions.length
   ? `<ul class="tl">${intentions.slice(0, 6).map((item) => `<li><time>${item.done ? '✓ 做了' : '… 打算'}</time><span>${esc(item.what || '')}</span></li>`).join('')}</ul>`
@@ -208,7 +230,7 @@ const hero = `<div class="hero">
 <a class="btn yellow" href="manual.html">使用说明书</a>
 <a class="btn" href="diary.html">日记</a>
 </div>
-<div class="chips"><span class="tag">栖息地 · B站 · 赛博鱼缸</span><span class="tag">今天醒来 ${wakeLog.filter((w) => dayKey(w.at) === today).length} 次</span><span class="tag">鱼友 ${usersCount}</span></div>
+<div class="meta-line">B站 · 赛博鱼缸<span class="sep">/</span>今天醒来 ${wakeLog.filter((w) => dayKey(w.at) === today).length} 次<span class="sep">/</span>鱼友 ${usersCount}</div>
 </div>
 <div class="polaroid"><span class="tape"></span>
 ${lwSheet ? `<img src="${lwSheet}" alt="小鲸鱼月汐在看视频">` : `<img alt="小鲸鱼月汐" src="media/bg/01-harbor.jpg">`}
@@ -218,9 +240,11 @@ ${lwSheet ? `<img src="${lwSheet}" alt="小鲸鱼月汐在看视频">` : `<img a
 
 const nowCard = `<div class="paper">
 <div class="kicker dark">NOW · 此刻</div>
-<div style="font-size:17px;color:#1b2237;margin:4px 0"><b>${esc(wantText)}</b></div>
-<div class="chips"><span class="tag">精力 ${Number(drives.energy ?? 0).toFixed(2)}</span><span class="tag">社交 ${Number(drives.social ?? 0).toFixed(2)}</span><span class="tag">无聊 ${Number(drives.boredom ?? 0).toFixed(2)}</span><span class="tag">好奇 ${Number(drives.curiosity ?? 0).toFixed(2)}</span>${wants.length ? `<span class="tag hot">想要：${esc(wants.join(' / '))}</span>` : ''}</div>
-<div class="chips" style="margin-top:10px">${quotaChips}</div></div>`
+<div style="font-size:17px;color:#1b2237;margin:4px 0"><b>${esc(wantText)}</b>${wants.length ? `<span class="meta-line" style="margin-left:8px">（想要 ${esc(wants.join(' / '))}）</span>` : ''}</div>
+<div class="gauges">${driveGauges}</div>
+<div class="kicker dark" style="margin-top:12px">今天的余力</div>
+<div class="gauges">${quotaGauges}</div>
+</div>`
 
 const reviewCard = `<div class="paper blue"><span class="pin"></span>
 <div class="kicker">REVIEW · 昨天的复盘</div>
@@ -241,12 +265,11 @@ ${reviewCard}`
 const wallCards = watchedLog.length
   ? watchedLog.slice(0, 30).map((row) => {
       const sheet = sheetOf(row.bvid)
-      const badge = row.mode === 'deep' ? '<span class="tag hot">深度看</span>' : '<span class="tag">普通</span>'
+      const badge = row.mode === 'deep' ? '<em class="mark deep">深度看</em>' : '<em class="mark">普通</em>'
       return `<div class="polaroid"><span class="tape"></span>
 ${sheet ? `<img src="${sheet}" alt="九宫格" loading="lazy">` : `<div style="aspect-ratio:16/9;background:#dfe6f5"></div>`}
 <div class="meta"><b><a href="https://www.bilibili.com/video/${esc(row.bvid)}" target="_blank" rel="noreferrer">《${esc(row.title || row.bvid)}》</a></b>
-${esc(fmtTime(row.watchedAt))} ${badge}${row.danmaku ? ` <span class="tag">弹幕 ${esc(row.danmaku)}</span>` : ''}
-${row.category ? ` <span class="tag">${esc(row.category)}</span>` : ''}
+${esc(fmtTime(row.watchedAt))} ${badge}${row.danmaku ? ` <span class="meta-line">弹幕 ${esc(row.danmaku)}</span>` : ''}${row.category ? ` <span class="meta-line">${esc(row.category)}</span>` : ''}
 <div style="margin-top:4px">${esc(String(row.summary || '').slice(0, 90))}</div></div>
 </div>`
     }).join('')

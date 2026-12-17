@@ -8,7 +8,7 @@ const NAV_OK = { code: 0, data: { isLogin: true } }
 const COMMENT_OK = { code: 0, data: { rpid: '322299281793' } }
 const UNSAFE_ID = Number.MAX_SAFE_INTEGER + 1
 const DYNAMIC_ID = '1044400681921806345'
-const DYNAMIC_OK = { code: 0, data: { dynamic_id_str: DYNAMIC_ID, dynamic_id: UNSAFE_ID } }
+const DYNAMIC_OK = { code: 0, data: { dyn_id_str: DYNAMIC_ID, dyn_id: UNSAFE_ID } }
 
 const jsonResponse = (body) => new Response(JSON.stringify(body), { status: 200 })
 
@@ -24,7 +24,7 @@ function stubFetch({ nav = NAV_OK, comment = COMMENT_OK, dynamic = DYNAMIC_OK } 
     })
     if (target.includes('/x/web-interface/nav')) return jsonResponse(nav)
     if (target.includes('/x/v2/reply/add')) return jsonResponse(comment)
-    if (target.includes('/dynamic_svr/v1/dynamic_svr/create')) return jsonResponse(dynamic)
+    if (target.includes('/x/dynamic/feed/create/dyn')) return jsonResponse(dynamic)
     throw new Error(`unexpected request: ${target}`)
   }
   return { requests, fetchImpl }
@@ -317,30 +317,24 @@ test('postComment converts write 5xx failures to a non-retryable UNCONFIRMED', a
   assert.equal(state.calls, 2)
 })
 
-test('postDynamic dry-run returns a masked body without fetching', async () => {
+test('postDynamic dry-run returns the structured contents body without fetching', async () => {
   const { state, fetchImpl } = countingFetch()
   const result = await postDynamic({ text: '你好', dry: true, cookie: COOKIE, fetchImpl })
   assert.equal(result.ok, true)
   assert.equal(result.code, 0)
   assert.equal(result.message, 'dry-run')
   assert.equal(typeof result.requestId, 'string')
-  assert.deepEqual(result.data, {
-    dry: true,
-    body: {
-      dynamic_id: 0,
-      type: 4,
-      rid: 0,
-      content: '你好',
-      up_choose_comment: 0,
-      up_close_comment: 0,
-      csrf_token: '***',
-      csrf: '***'
+  assert.deepEqual(result.data.body, {
+    dyn_req: {
+      content: { contents: [{ raw_text: '你好', type: 1, biz_id: '' }] },
+      scene: 1,
+      meta: { app_meta: { from: 'create.dynamic.web', mobi_app: 'web' } }
     }
   })
   assert.equal(state.calls, 0)
 })
 
-test('postDynamic posts the form and prefers a 19-digit dynamic_id_str', async () => {
+test('postDynamic posts JSON contents to the new create/dyn API and prefers a 19-digit dyn_id_str', async () => {
   const { requests, fetchImpl } = stubFetch()
   const result = await postDynamic({ text: '你好', go: true, cookie: COOKIE, fetchImpl })
   assert.equal(result.ok, true)
@@ -348,32 +342,57 @@ test('postDynamic posts the form and prefers a 19-digit dynamic_id_str', async (
   assert.equal(result.message, 'OK')
   assert.equal(typeof result.requestId, 'string')
   assert.equal(result.data.dynamicId, DYNAMIC_ID)
-  assert.notEqual(String(DYNAMIC_OK.data.dynamic_id), DYNAMIC_ID)
-  assert.equal(requests.length, 1)
-
-  const [request] = requests
-  assert.equal(request.method, 'POST')
-  const url = new URL(request.url)
-  assert.equal(url.origin, 'https://api.vc.bilibili.com')
-  assert.equal(url.pathname, '/dynamic_svr/v1/dynamic_svr/create')
-  assert.equal(url.search, '')
-  assert.equal(request.headers.referer, 'https://t.bilibili.com/')
-  assert.equal(request.headers.cookie, COOKIE)
-  assert.match(request.headers['content-type'] ?? '', /application\/x-www-form-urlencoded/)
-
-  const form = formOf(request)
-  assert.equal(form.dynamic_id, '0')
-  assert.equal(form.type, '4')
-  assert.equal(form.rid, '0')
-  assert.equal(form.content, '你好')
-  assert.equal(form.up_choose_comment, '0')
-  assert.equal(form.up_close_comment, '0')
-  assert.equal(form.csrf_token, 'csrf-token')
-  assert.equal(form.csrf, 'csrf-token')
+  assert.notEqual(String(DYNAMIC_OK.data.dyn_id), DYNAMIC_ID)
+  const createReq = requests.find((r) => r.url.includes('/x/dynamic/feed/create/dyn'))
+  assert.ok(createReq, 'should call create/dyn')
+  assert.equal(createReq.method, 'POST')
+  const url = new URL(createReq.url)
+  assert.equal(url.origin, 'https://api.bilibili.com')
+  assert.equal(url.pathname, '/x/dynamic/feed/create/dyn')
+  assert.match(url.search, /csrf=csrf-token/)
+  assert.equal(createReq.headers.referer, 'https://t.bilibili.com/')
+  assert.equal(createReq.headers.cookie, COOKIE)
+  assert.match(createReq.headers['content-type'] ?? '', /application\/json/)
+  assert.deepEqual(JSON.parse(createReq.body), {
+    dyn_req: {
+      content: { contents: [{ raw_text: '你好', type: 1, biz_id: '' }] },
+      scene: 1,
+      meta: { app_meta: { from: 'create.dynamic.web', mobi_app: 'web' } }
+    }
+  })
 })
 
-test('postDynamic falls back to a safe dynamic_id when dynamic_id_str is blank', async () => {
-  const { fetchImpl } = stubFetch({ dynamic: { code: 0, data: { dynamic_id_str: '', dynamic_id: 123 } } })
+test('postDynamic adds a structured @ node when atMid/atName are given', async () => {
+  const { requests, fetchImpl } = stubFetch()
+  const result = await postDynamic({ text: '看这个', atMid: '504642829', atName: '清寒Nay', go: true, cookie: COOKIE, fetchImpl })
+  assert.equal(result.ok, true)
+  const createReq = requests.find((r) => r.url.includes('/x/dynamic/feed/create/dyn'))
+  const body = JSON.parse(createReq.body)
+  assert.deepEqual(body.dyn_req.content.contents, [
+    { raw_text: '看这个\n', type: 1, biz_id: '' },
+    { raw_text: '@清寒Nay ', type: 2, biz_id: '504642829' }
+  ])
+})
+
+test('postDynamic can mention without text and rejects a missing atName', async () => {
+  const { requests, fetchImpl } = stubFetch()
+  const out = await postDynamic({ text: '', atMid: '504642829', atName: '清寒Nay', go: true, cookie: COOKIE, fetchImpl })
+  assert.equal(out.ok, true)
+  const createReq = requests.find((r) => r.url.includes('/x/dynamic/feed/create/dyn'))
+  const body = JSON.parse(createReq.body)
+  assert.deepEqual(body.dyn_req.content.contents, [{ raw_text: '@清寒Nay ', type: 2, biz_id: '504642829' }])
+  await assert.rejects(
+    () => postDynamic({ text: 'hi', atMid: '504642829', atName: '  ', dry: true, cookie: COOKIE, fetchImpl }),
+    (error) => error.code === 'BAD_ARGUMENTS'
+  )
+  await assert.rejects(
+    () => postDynamic({ text: 'hi', atMid: 'abc', atName: 'x', dry: true, cookie: COOKIE, fetchImpl }),
+    (error) => error.code === 'BAD_ARGUMENTS'
+  )
+})
+
+test('postDynamic falls back to a safe dyn_id when dyn_id_str is blank', async () => {
+  const { fetchImpl } = stubFetch({ dynamic: { code: 0, data: { dyn_id_str: '', dyn_id: 123 } } })
   const result = await postDynamic({ text: 'hi', go: true, cookie: COOKIE, fetchImpl })
   assert.equal(result.data.dynamicId, '123')
 })
@@ -413,7 +432,7 @@ test('postDynamic maps non-zero codes to DYNAMIC_FAILED', async () => {
       error.details?.message === 'bad request' &&
       typeof error.requestId === 'string'
   )
-  assert.equal(requests.length, 1)
+  assert.equal(requests.filter((r) => r.url.includes('/x/dynamic/feed/create/dyn')).length, 1)
 })
 
 test('postDynamic preserves RISK_CONTROL on a risk-controlled response', async () => {
@@ -431,12 +450,12 @@ test('postDynamic throws UNCONFIRMED for missing or invalid receipt ids', async 
   const dynamicBodies = [
     { code: 0, data: {} },
     { code: 0 },
-    { code: 0, data: { dynamic_id: 0 } },
-    { code: 0, data: { dynamic_id_str: '   ' } },
-    { code: 0, data: { dynamic_id_str: 'abc' } },
-    { code: 0, data: { dynamic_id_str: '0' } },
-    { code: 0, data: { dynamic_id: UNSAFE_ID } },
-    { code: 0, data: { dynamic_id_str: '', dynamic_id: UNSAFE_ID } }
+    { code: 0, data: { dyn_id: 0 } },
+    { code: 0, data: { dyn_id_str: '   ' } },
+    { code: 0, data: { dyn_id_str: 'abc' } },
+    { code: 0, data: { dyn_id_str: '0' } },
+    { code: 0, data: { dyn_id: UNSAFE_ID } },
+    { code: 0, data: { dyn_id_str: '', dyn_id: UNSAFE_ID } }
   ]
   for (const dynamic of dynamicBodies) {
     const { fetchImpl } = stubFetch({ dynamic })

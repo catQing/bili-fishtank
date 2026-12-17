@@ -353,7 +353,7 @@ test('runCli dynamic --dry prints the dry-run body without fetching', async (t) 
   assert.equal(code, 0)
   const payload = JSON.parse(out.stdout)
   assert.equal(payload.message, 'dry-run')
-  assert.equal(payload.data.body.content, 'hello')
+  assert.deepEqual(payload.data.body.dyn_req.content.contents, [{ raw_text: 'hello', type: 1, biz_id: '' }])
   assert.equal(calls.length, 0)
 })
 

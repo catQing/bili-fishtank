@@ -52,8 +52,11 @@ export function createDispatcher({ runBili, outbox } = {}) {
       return result
     },
 
-    async postDynamic({ text }) {
+    async postDynamic({ text, at = null }) {
       const args = ['dynamic', '--text', text]
+      if (at && at.mid && at.name) {
+        args.push('--at-mid', String(at.mid), '--at-name', String(at.name))
+      }
       const dry = await runBili([...args, '--dry'])
       if (!dry?.ok) return dry
       const effectId = await addEffect('PostDynamic', args)

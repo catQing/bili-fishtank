@@ -32,7 +32,7 @@ const USAGE = [
   '  dm                              --sessions | --messages --talker <id>',
   '  dm-send                        发送私信 (--to --message --dry|--go)',
   '  comment                         发表评论 (--oid --bvid --message --root --parent --type --dry|--go)',
-  '  dynamic                         发布动态 (--text --dry|--go)',
+  '  dynamic                         发布动态 (--text --at-mid --at-name --dry|--go)',
   '  like                            点赞 (--bvid --check --unlike --dry|--go)',
   '  fav                             收藏 (--aid --media --del --dry|--go)',
   '  follow                          关注 (--fid --unfollow --dry|--go)',
@@ -307,6 +307,8 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
   if (command === 'dynamic') {
     outputJson(io, await postDynamic({
       text: flags.text,
+      atMid: flags['at-mid'],
+      atName: flags['at-name'],
       dry: flags.dry,
       go: flags.go,
       cookie

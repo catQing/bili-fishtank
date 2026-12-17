@@ -19,7 +19,7 @@ export function lifeToolCatalog() {
     'bili_comment {text} — 在"正在看的视频"下发一条顶楼评论',
     'bili_share_dm {text} — 私信把正在看的视频分享给主人（自动附视频链接）',
     'bili_share_comment {text} — 在视频评论区发一条并 @ 主人，公开邀请主人一起看。（text 只写正文，不要自己写 @，会自动加上 @主人的真实昵称）',
-    'bili_post_dynamic {text} — 发一条 B 站动态',
+    'bili_post_dynamic {text, mentionOwner?} — 发一条 B 站动态；mentionOwner=true 会在动态里 @ 主人（结构化 @节点）',
     'diary_write {text} — 写一篇私人日记',
     'remember {text, type?} — 记住一件事（type: fact|episodic|pattern|preference|commitment|boundary）',
     'meme_learn {term, meaning?, usage?} — 把一个梗收进知识库',

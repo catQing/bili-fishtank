@@ -1563,7 +1563,14 @@ export function apply(ctx, options = {}) {
           if (!canPostDynamic({ now: at, lastPostAt: life.lastPostAt, postsToday: life.postsToday, dailyMax: max })) {
             return lifeError('COOLDOWN', '离上一次动态太近了（至少 3 小时）')
           }
-          const sent = await dispatcher.postDynamic({ text })
+          let at = null
+          if (args.mentionOwner === true || args.mentionOwner === 'true') {
+            const ownerUid = String(config.ownerUid ?? '')
+            const ownerNick = await resolveOwnerName()
+            if (!ownerUid || !ownerNick) return lifeError('NO_OWNER', '缺少主人 UID 或昵称，不能 @ 主人')
+            at = { mid: ownerUid, name: ownerNick }
+          }
+          const sent = await dispatcher.postDynamic({ text, at })
           if (!sent?.ok) return lifeError(sent?.code ?? 'SEND_FAILED', String(sent?.message ?? '发送失败'))
           life.postsToday = (life.postsToday ?? 0) + 1
           life.lastPostAt = at

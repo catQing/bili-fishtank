@@ -8,6 +8,7 @@ export async function requestJson({
   method = 'GET',
   params = null,
   form = null,
+  json = null,
   cookie = '',
   referer = 'https://www.bilibili.com/',
   fetchImpl = fetch,
@@ -29,6 +30,10 @@ export async function requestJson({
   if (form) {
     body = new URLSearchParams(form).toString()
     headers['content-type'] = 'application/x-www-form-urlencoded'
+  }
+  if (json !== null) {
+    body = JSON.stringify(json)
+    headers['content-type'] = 'application/json'
   }
   let response
   try {

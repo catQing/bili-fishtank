@@ -8966,6 +8966,7 @@ async function requestJson({
   method = "GET",
   params = null,
   form = null,
+  json = null,
   cookie = "",
   referer = "https://www.bilibili.com/",
   fetchImpl = fetch,
@@ -8985,6 +8986,10 @@ async function requestJson({
   if (form) {
     body = new URLSearchParams(form).toString();
     headers["content-type"] = "application/x-www-form-urlencoded";
+  }
+  if (json !== null) {
+    body = JSON.stringify(json);
+    headers["content-type"] = "application/json";
   }
   let response;
   try {
@@ -10351,7 +10356,8 @@ async function postComment({
 
 // packages/bili-tools/src/commands/dynamic.js
 var MAX_TEXT_LENGTH = 300;
-var CREATE_URL = "https://api.vc.bilibili.com/dynamic_svr/v1/dynamic_svr/create";
+var CREATE_URL = "https://api.bilibili.com/x/dynamic/feed/create/dyn";
+var NAV_URL = "https://api.bilibili.com/x/web-interface/nav";
 var REFERER = "https://t.bilibili.com/";
 function receiptId2(data, primaryKey, fallbackKey) {
   const raw = [data?.[primaryKey], data?.[fallbackKey]].find(
@@ -10364,12 +10370,30 @@ function receiptId2(data, primaryKey, fallbackKey) {
     return null;
   }
 }
-async function postDynamic({ text, dry, go, cookie, fetchImpl = fetch } = {}) {
+async function signedQuery({ cookie, csrf, fetchImpl }) {
+  try {
+    const nav = await requestJson({ url: NAV_URL, cookie, fetchImpl });
+    const images = nav?.data?.wbi_img;
+    if (images?.img_url && images?.sub_url) {
+      const signed = signWbi({ csrf }, images);
+      return signed.query;
+    }
+  } catch {
+  }
+  return `csrf=${encodeURIComponent(csrf)}`;
+}
+async function postDynamic({ text, atMid, atName, dry, go, cookie, fetchImpl = fetch } = {}) {
   const requestId = newRequestId();
   let csrf;
+  let payloadBody;
   try {
     assertWriteMode(dry, go);
-    if (typeof text !== "string" || text.trim() === "") {
+    if (typeof text !== "string") {
+      throw new BiliError("BAD_ARGUMENTS", "text \u5FC5\u987B\u662F\u5B57\u7B26\u4E32", { details: { field: "text" } });
+    }
+    const trimmed2 = text.trim();
+    const hasAt = atMid !== void 0 && atMid !== null && String(atMid).trim() !== "";
+    if (trimmed2 === "" && !hasAt) {
       throw new BiliError("BAD_ARGUMENTS", "text \u4E0D\u80FD\u4E3A\u7A7A", { details: { field: "text" } });
     }
     if (text.length > MAX_TEXT_LENGTH) {
@@ -10377,34 +10401,47 @@ async function postDynamic({ text, dry, go, cookie, fetchImpl = fetch } = {}) {
         details: { field: "text" }
       });
     }
+    let at = null;
+    if (hasAt) {
+      const mid = requirePositiveId(atMid, "atMid");
+      const name = String(atName ?? "").trim();
+      if (name === "") {
+        throw new BiliError("BAD_ARGUMENTS", "atName \u4E0D\u80FD\u4E3A\u7A7A", { details: { field: "atName" } });
+      }
+      at = { mid, name };
+    }
     csrf = requireCsrf(cookie);
+    const contents = [];
+    if (trimmed2 !== "") {
+      contents.push({ raw_text: at && !/\s$/.test(text) ? `${text}
+` : text, type: 1, biz_id: "" });
+    }
+    if (at) contents.push({ raw_text: `@${at.name} `, type: 2, biz_id: at.mid });
+    payloadBody = {
+      dyn_req: {
+        content: { contents },
+        scene: 1,
+        meta: { app_meta: { from: "create.dynamic.web", mobi_app: "web" } }
+      }
+    };
   } catch (error) {
     if (error && typeof error === "object" && !error.requestId) error.requestId = requestId;
     throw error;
   }
-  const body = {
-    dynamic_id: 0,
-    type: 4,
-    rid: 0,
-    content: text,
-    up_choose_comment: 0,
-    up_close_comment: 0,
-    csrf_token: csrf,
-    csrf
-  };
   if (dry) {
     return {
       ok: true,
       code: 0,
       message: "dry-run",
       requestId,
-      data: { dry: true, body: { ...body, csrf_token: "***", csrf: "***" } }
+      data: { dry: true, body: payloadBody }
     };
   }
+  const query = await signedQuery({ cookie, csrf, fetchImpl });
   const payload = await requestWrite(requestJson({
-    url: CREATE_URL,
+    url: `${CREATE_URL}?${query}`,
     method: "POST",
-    form: body,
+    json: payloadBody,
     cookie,
     referer: REFERER,
     fetchImpl
@@ -10416,7 +10453,7 @@ async function postDynamic({ text, dry, go, cookie, fetchImpl = fetch } = {}) {
     error.requestId = requestId;
     throw error;
   }
-  const dynamicId = receiptId2(payload?.data, "dynamic_id_str", "dynamic_id");
+  const dynamicId = receiptId2(payload?.data, "dyn_id_str", "dyn_id");
   if (dynamicId === null) {
     const error = new BiliError("UNCONFIRMED", "\u52A8\u6001\u53D1\u9001\u8FD4\u56DE\u6210\u529F\u4F46\u56DE\u6267 dynamic_id \u7F3A\u5931\u6216\u975E\u6CD5");
     error.requestId = requestId;
@@ -10727,7 +10764,7 @@ var USAGE = [
   "  dm                              --sessions | --messages --talker <id>",
   "  dm-send                        \u53D1\u9001\u79C1\u4FE1 (--to --message --dry|--go)",
   "  comment                         \u53D1\u8868\u8BC4\u8BBA (--oid --bvid --message --root --parent --type --dry|--go)",
-  "  dynamic                         \u53D1\u5E03\u52A8\u6001 (--text --dry|--go)",
+  "  dynamic                         \u53D1\u5E03\u52A8\u6001 (--text --at-mid --at-name --dry|--go)",
   "  like                            \u70B9\u8D5E (--bvid --check --unlike --dry|--go)",
   "  fav                             \u6536\u85CF (--aid --media --del --dry|--go)",
   "  follow                          \u5173\u6CE8 (--fid --unfollow --dry|--go)",
@@ -10990,6 +11027,8 @@ ${USAGE}`);
   if (command === "dynamic") {
     outputJson(io, await postDynamic({
       text: flags.text,
+      atMid: flags["at-mid"],
+      atName: flags["at-name"],
       dry: flags.dry,
       go: flags.go,
       cookie

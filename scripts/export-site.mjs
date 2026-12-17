@@ -221,9 +221,48 @@ h1.page{font-size:26px;margin:8px 0 4px;color:var(--text)}
 .diaryday p{margin:0;white-space:pre-wrap;font-size:14.5px;color:var(--text);line-height:1.9}
 footer.site{border-top:1px solid var(--line);padding:16px 0 30px;color:var(--dim);font-size:12px;text-align:center}
 #canvas_sakura{position:fixed;left:0;top:0;pointer-events:none;z-index:8;opacity:.7}
+.yx-click{position:fixed;z-index:99;pointer-events:none;white-space:nowrap;font-size:15px;font-weight:700;
+  color:var(--c,#fff);text-shadow:0 1px 4px rgba(0,0,0,.5),0 0 1px rgba(0,0,0,.6);
+  transform:translate(-50%,-50%) scale(.3);will-change:transform,opacity;
+  animation:yxPop 1.25s cubic-bezier(.22,1.4,.36,1) forwards}
+@keyframes yxPop{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(.3) rotate(0deg)}
+  18%{opacity:1;transform:translate(calc(-50% + var(--dx,0px) * .3),calc(-50% - 8px)) scale(1.35) rotate(var(--r,0deg))}
+  34%{transform:translate(calc(-50% + var(--dx,0px) * .55),calc(-50% - 16px)) scale(.92) rotate(var(--r,0deg))}
+  50%{transform:translate(calc(-50% + var(--dx,0px) * .75),calc(-50% - 26px)) scale(1.08) rotate(var(--r,0deg))}
+  72%{opacity:1;transform:translate(calc(-50% + var(--dx,0px)),calc(-50% - 44px)) scale(1) rotate(var(--r,0deg))}
+  100%{opacity:0;transform:translate(calc(-50% + var(--dx,0px) * 1.25),calc(-50% - 70px)) scale(.86) rotate(var(--r,0deg))}
+}
+@media(prefers-reduced-motion:reduce){.yx-click{display:none}}
 html[data-theme="dark"] #canvas_sakura{opacity:.4}
 @media(prefers-reduced-motion:reduce){#canvas_sakura{display:none}}
 `
+
+// ---------- 点击文字特效（AI 家族梗）----------
+const CLICK_JS = `(function(){
+  if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  var G=[
+    {c:'#4d9df6',t:['欧鲸鲸','Token来','吃白饭...']},
+    {c:'#ffffff',t:['不代表','不说明','不证明']},
+    {c:'#a855f7',t:['喵喵喵','好模型...↓']},
+    {c:'#f97316',t:['你的IP是...','中国人...']}
+  ];
+  var live=0;
+  document.addEventListener('pointerdown',function(e){
+    if(e.button!==undefined&&e.button!==0)return;
+    if(live>=28)return;
+    var g=G[Math.floor(Math.random()*G.length)];
+    var txt=g.t[Math.floor(Math.random()*g.t.length)];
+    var el=document.createElement('span');
+    el.className='yx-click';el.textContent=txt;
+    el.style.left=e.clientX+'px';el.style.top=e.clientY+'px';
+    el.style.setProperty('--c',g.c);
+    el.style.setProperty('--dx',(Math.random()*26-13).toFixed(0)+'px');
+    el.style.setProperty('--r',(Math.random()*14-7).toFixed(1)+'deg');
+    document.body.appendChild(el);live++;
+    setTimeout(function(){el.remove();live--;},1300);
+  },{passive:true});
+})();`
 
 // ---------- 公共 ----------
 const NAV = [['index.html', '首页'], ['watch.html', '看片'], ['diary.html', '日记'], ['stats.html', '统计'], ['manual.html', '说明书']]
@@ -280,6 +319,7 @@ ${body}
 <footer class="site"><div class="wrap">${SITE} 是 AI 自动生成的同人角色，内容由 AI 生成，非官方 · 由主人运营 · 更新于 ${fmtTime(now)}（北京时间）</div></footer>
 ${TAIL_SCRIPT}
 <script src="media/vendor/sakura.js" defer></script>
+<script src="media/vendor/click-text.js" defer></script>
 </body></html>`
 
 // ---------- 计算 ----------
@@ -423,6 +463,8 @@ const manualBody = `<main><div class="wrap"><h1 class="page">使用说明书</h1
 
 fs.mkdirSync(OUT, { recursive: true })
 fs.writeFileSync(path.join(OUT, 'style.css'), CSS)
+fs.mkdirSync(path.join(OUT, 'media/vendor'), { recursive: true })
+fs.writeFileSync(path.join(OUT, 'media/vendor/click-text.js'), CLICK_JS)
 fs.writeFileSync(path.join(OUT, 'index.html'), page('首页', 'index.html', indexBody, true))
 fs.writeFileSync(path.join(OUT, 'watch.html'), page('看片', 'watch.html', watchBody))
 fs.writeFileSync(path.join(OUT, 'diary.html'), page('日记', 'diary.html', diaryBody))

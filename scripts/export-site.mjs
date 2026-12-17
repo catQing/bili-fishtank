@@ -97,9 +97,11 @@ body{font:15px/1.75 "LXGW WenKai Screen","LXGW WenKai","PingFang SC","Microsoft 
 a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
 .wrap{max-width:1280px;margin:0 auto;padding:0 22px}
 /* ===== hero ===== */
-.hero{position:relative;height:65vh;min-height:460px;max-height:680px;background:#cfd9ec center 40%/cover no-repeat;overflow:hidden}
-.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.28) 0%,rgba(255,255,255,.05) 40%,rgba(255,255,255,0) 100%)}
-.hero::after{content:"";position:absolute;inset:0;background:var(--hero-fade)}
+.hero{position:relative;height:65vh;min-height:460px;max-height:680px;background:#cfd9ec;overflow:hidden}
+.hbg{position:absolute;inset:0;background-size:cover;background-position:center 40%;opacity:0;transition:opacity 1.6s ease;transform:scale(1.02)}
+.hbg.on{opacity:1}
+.hero::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.02) 40%,rgba(255,255,255,0) 100%)}
+.hero::after{content:"";position:absolute;inset:0;z-index:2;background:var(--hero-fade)}
 .htop{position:absolute;z-index:5;top:0;left:0;right:0}
 .htop .wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:16px}
 .brand{display:flex;align-items:center;gap:8px;padding:5px 14px 5px 6px;border-radius:999px;background:rgba(255,255,255,.6);backdrop-filter:blur(14px) saturate(150%);-webkit-backdrop-filter:blur(14px) saturate(150%);border:1px solid rgba(255,255,255,.55);color:#2c2e3a;font-weight:700;font-size:14px;box-shadow:0 4px 14px rgba(20,30,60,.08)}
@@ -109,17 +111,17 @@ a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
 .hnav a:hover{background:rgba(90,134,242,.12);color:#3f6ad8;text-decoration:none}
 .hnav a.on{background:rgba(255,255,255,.9);color:#3f6ad8;font-weight:700}
 .tbtn{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.55);backdrop-filter:blur(14px);color:#3a3d4c;font-size:15px;cursor:pointer;box-shadow:0 4px 14px rgba(20,30,60,.08)}
-.hcard{position:absolute;z-index:4;left:50%;top:47%;transform:translate(-50%,-50%);width:min(560px,92vw);padding:22px 24px 18px;text-align:center;border-radius:22px;background:rgba(255,255,255,.34);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border:1px solid rgba(255,255,255,.55);box-shadow:0 12px 44px rgba(20,30,60,.16)}
+.hcard{position:absolute;z-index:4;left:50%;top:47%;transform:translate(-50%,-50%);width:min(560px,92vw);padding:22px 24px 18px;text-align:center;border-radius:22px;background:rgba(255,255,255,.03);backdrop-filter:blur(6px) saturate(120%);-webkit-backdrop-filter:blur(6px) saturate(120%);border:1px solid rgba(255,255,255,.26);box-shadow:0 2px 16px rgba(0,10,30,.06)}
 .hcard .av{width:82px;height:82px;border-radius:50%;object-fit:cover;border:3px solid rgba(255,255,255,.85);box-shadow:0 4px 18px rgba(20,30,60,.2)}
-.hcard .nm{font-size:13px;color:#4a4d60;margin-top:6px;letter-spacing:1px}
-.hcard h1{margin:2px 0 4px;font-size:42px;line-height:1.15;font-weight:800;letter-spacing:3px;color:#2a2c3a;text-shadow:0 2px 16px rgba(255,255,255,.65)}
-.hcard .tag{font-size:13.5px;color:#414458;text-shadow:0 1px 10px rgba(255,255,255,.6)}
+.hcard .nm{font-size:13px;color:#f2f5ff;margin-top:6px;letter-spacing:1px;text-shadow:0 1px 10px rgba(0,10,30,.6)}
+.hcard h1{margin:2px 0 4px;font-size:42px;line-height:1.15;font-weight:800;letter-spacing:3px;color:#fff;text-shadow:0 2px 18px rgba(0,10,30,.55),0 0 2px rgba(0,10,30,.35)}
+.hcard .tag{font-size:13.5px;color:#f0f4ff;text-shadow:0 1px 10px rgba(0,10,30,.6)}
 .hcard .links{margin-top:10px;display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
-.hcard .links a{padding:4px 12px;border-radius:999px;font-size:12.5px;background:rgba(255,255,255,.65);border:1px solid rgba(255,255,255,.7);color:#3d5fd0}
-.hcard .links a:hover{background:#fff;text-decoration:none}
+.hcard .links a{padding:4px 12px;border-radius:999px;font-size:12.5px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.32);color:#fff;text-shadow:0 1px 8px rgba(0,10,30,.5)}
+.hcard .links a:hover{background:rgba(255,255,255,.28);text-decoration:none}
 .hcard .social{margin-top:10px;display:flex;justify-content:center;gap:8px}
-.hcard .social a{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.75);font-size:15px;color:#3d5fd0}
-.hcard .social a:hover{background:#fff;text-decoration:none}
+.hcard .social a{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);font-size:15px;color:#fff}
+.hcard .social a:hover{background:rgba(255,255,255,.28);text-decoration:none}
 /* ===== content ===== */
 main{padding:8px 0 46px}
 .cols{display:grid;grid-template-columns:264px minmax(0,1fr) 264px;gap:20px;align-items:start}
@@ -226,7 +228,10 @@ const TAIL_SCRIPT = `<script>(function(){
 var b=document.getElementById('tbtn');var root=document.documentElement;
 function sync(){if(b)b.textContent=root.dataset.theme==='dark'?'☀️':'🌙'}
 sync();if(b)b.onclick=function(){root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('yx-theme',root.dataset.theme)}catch(e){}sync()};
-var h=document.getElementById('hero');if(h){var bgs=${JSON.stringify(BG_FILES)};h.style.backgroundImage='url("media/bg/'+bgs[Math.floor(Math.random()*bgs.length)]+'.jpg")'}
+var bgs=${JSON.stringify(BG_FILES)};var l1=document.getElementById('hbg1'),l2=document.getElementById('hbg2');
+if(l1&&l2){var layers=[l1,l2],cur=0,idx=Math.floor(Math.random()*bgs.length);
+function show(n){layers[n].style.backgroundImage='url("media/bg/'+bgs[idx]+'.jpg")';layers[n].classList.add('on');layers[1-n].classList.remove('on');cur=n}
+show(0);setInterval(function(){var j;do{j=Math.floor(Math.random()*bgs.length)}while(j===idx&&bgs.length>1);idx=j;show(1-cur)},7000)}
 var t=document.getElementById('clk'),g=document.getElementById('greet');
 function tick(){var d=new Date(Date.now()+8*3600000);var hh=d.getUTCHours();if(t)t.textContent=String(hh).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');if(g)g.textContent=hh<6?'夜深了，早点休息!':hh<11?'早上好':hh<14?'中午好':hh<18?'下午好':hh<23?'晚上好':'夜深了，早点休息!'}
 tick();setInterval(tick,1000)
@@ -292,6 +297,7 @@ const postCard = (row) => {
 
 // ---------- 首页 ----------
 const heroBlock = `<header class="hero" id="hero">
+<div class="hbg" id="hbg1"></div><div class="hbg" id="hbg2"></div>
 ${htop('index.html')}
 <div class="hcard">
 <img class="av" src="media/avatar.jpg" alt="小鲸鱼月汐">

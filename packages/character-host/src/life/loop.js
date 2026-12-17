@@ -21,7 +21,7 @@ export async function runLifeTurn({ ask, buildPrompt, executeTool, maxSteps = 3 
       return { ok: false, reason: 'ask-failed', error: String(error?.message ?? error).slice(0, 160), steps, observations }
     }
     const decision = parseLifeToolDecision(raw)
-    if (!decision.ok) return { ok: false, reason: decision.reason, steps, observations }
+    if (!decision.ok) return { ok: false, reason: decision.reason, raw: String(raw ?? '').slice(0, 300), steps, observations }
     if (decision.kind === 'idle') {
       let result
       try {

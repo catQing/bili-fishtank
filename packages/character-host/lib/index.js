@@ -1694,6 +1694,7 @@ export function apply(ctx, options = {}) {
         idle: result.idleReason ?? null,
         reason: result.reason ?? null,
         error: result.error ?? null,
+        raw: result.raw ?? null,
         maxed: result.maxed === true
       })
       writeJsonAtomic(paths.life, life)

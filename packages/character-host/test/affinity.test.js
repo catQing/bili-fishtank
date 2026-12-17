@@ -7,10 +7,14 @@ import { initialUserProfile } from '../src/store/state.js'
 const DAY = 24 * 60 * 60 * 1000
 const NOW = Date.parse('2026-12-06T00:00:00.000Z')
 
-test('classifier matches owner before all keyword rules', () => {
+test('classifier keeps owner intent but judges sentiment by content', () => {
   assert.deepEqual(
     classifyByRules('滚', { uid: '10001', ownerUid: '10001' }),
-    { sentiment: 'friendly', intent: 'owner', boundary: 'none', severity: 0.2, shouldReply: 'yes' }
+    { sentiment: 'neutral', intent: 'owner', boundary: 'none', severity: 0.2, shouldReply: 'yes' }
+  )
+  assert.deepEqual(
+    classifyByRules('你怎么这么笨', { uid: '10001', ownerUid: '10001' }),
+    { sentiment: 'critical', intent: 'owner', boundary: 'none', severity: 0.4, shouldReply: 'yes' }
   )
   assert.deepEqual(
     classifyByRules('你好', { uid: '10002', ownerUid: '10001' }),

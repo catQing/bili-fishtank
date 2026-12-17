@@ -44,10 +44,12 @@ const IMPACTS = {
 
 export function applyMoodImpact(mood, classification) {
   const impact = IMPACTS[classification?.sentiment] ?? {}
+  // 主人的话情绪影响加倍（被夸更开心、被嫌弃更低落）
+  const scale = classification?.intent === 'owner' ? 2 : 1
   const next = { ...mood }
   for (const [key, delta] of Object.entries(impact)) {
     const [min, max] = boundsFor(key)
-    next[key] = clamp((mood[key] ?? 0) + delta, min, max)
+    next[key] = clamp((mood[key] ?? 0) + delta * scale, min, max)
   }
   return next
 }

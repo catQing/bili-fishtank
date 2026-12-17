@@ -1937,7 +1937,10 @@ export function apply(ctx, options = {}) {
           : null,
         intentions,
         memories,
-        memes
+        memes,
+        mood: life.mood,
+        moodCause: life.moodCause ?? '',
+        interactions: (life.recentInteractions ?? []).slice(-5)
       }
       const result = await runLifeTurn({
         ask: async (prompt) => extractText(await promptTask(prompt)),

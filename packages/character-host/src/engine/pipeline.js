@@ -316,6 +316,19 @@ export async function processInbox({
           logger(`[character-host] ${event.target?.kind ?? 'unknown'} 暂不支持主动回复`)
         }
       }
+      // 2026-12-18：记录最近互动（life loop 的 prompt 会带上，写动态时可以吐槽/念叨）
+      state.life.recentInteractions = [
+        ...(state.life.recentInteractions ?? []),
+        {
+          at: now,
+          uid,
+          kind: event.target?.kind === 'dm' ? 'dm' : 'comment',
+          owner: classification.intent === 'owner',
+          sentiment: classification.sentiment,
+          their: String(event.payload?.text ?? '').slice(0, 160),
+          her: String(assistantText ?? '').slice(0, 200)
+        }
+      ].slice(-12)
       if (assistantText && wikiMeme && typeof onMemeUsed === 'function') {
         const used = assistantText.includes(wikiMeme.term)
           || (wikiMeme.aliases ?? []).some((alias) => assistantText.includes(alias))

@@ -2,7 +2,7 @@ export function initialLifeState() {
   return {
     schema: 1,
     activity: 'idle',
-    location: '鱼缸角落',
+    location: '自己的小屋',
     mood: {
       valence: 0.1, energy: 0.6, social: 0.5,
       attachment: 0.5, irritation: 0.1, boredom: 0.3, hunger: 0.4

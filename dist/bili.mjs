@@ -10561,7 +10561,7 @@ async function sendDm({ toUid, message, dry, go, cookie, fetchImpl = fetch } = {
 var COMMENT_TYPES = /* @__PURE__ */ new Set([1, 11, 17]);
 var MAX_MESSAGE_LENGTH2 = 1e3;
 var HOME_REFERER = "https://www.bilibili.com/";
-function normalizeCommentInput({ oid, bvid, message, root, parent, type }) {
+function normalizeCommentInput({ oid, bvid, message, root, parent, type, atNameToMid }) {
   const normalizedOid = requirePositiveId(oid, "oid");
   assertAllowedValue(type, "type", COMMENT_TYPES);
   assertBvid(bvid);
@@ -10576,6 +10576,15 @@ function normalizeCommentInput({ oid, bvid, message, root, parent, type }) {
   const normalized = { oid: normalizedOid, message };
   if (root !== void 0 && root !== null) normalized.root = requirePositiveId(root, "root");
   if (parent !== void 0 && parent !== null) normalized.parent = requirePositiveId(parent, "parent");
+  if (atNameToMid && typeof atNameToMid === "object") {
+    const map = {};
+    for (const [name, mid] of Object.entries(atNameToMid)) {
+      const n = String(name ?? "").trim();
+      if (n === "") continue;
+      map[n] = Number(requirePositiveId(mid, "atNameToMid"));
+    }
+    if (Object.keys(map).length > 0) normalized.atNameToMid = map;
+  }
   return normalized;
 }
 function receiptId(data, primaryKey, fallbackKey) {
@@ -10596,6 +10605,7 @@ async function postComment({
   root,
   parent,
   type = 1,
+  atNameToMid,
   dry,
   go,
   cookie,
@@ -10606,7 +10616,7 @@ async function postComment({
   let csrf;
   try {
     assertWriteMode(dry, go);
-    normalized = normalizeCommentInput({ oid, bvid, message, root, parent, type });
+    normalized = normalizeCommentInput({ oid, bvid, message, root, parent, type, atNameToMid });
     csrf = requireCsrf(cookie);
   } catch (error) {
     if (error && typeof error === "object" && !error.requestId) error.requestId = requestId;
@@ -10621,6 +10631,7 @@ async function postComment({
   };
   if (normalized.root !== void 0) body.root = normalized.root;
   if (normalized.parent !== void 0) body.parent = normalized.parent;
+  if (normalized.atNameToMid) body.at_name_to_mid = JSON.stringify(normalized.atNameToMid);
   if (dry) {
     return {
       ok: true,
@@ -11546,6 +11557,7 @@ ${USAGE}`);
       root: flags.root,
       parent: flags.parent,
       type: integerFlag(flags.type),
+      atNameToMid: flags["at-mid"] && flags["at-name"] ? { [flags["at-name"]]: flags["at-mid"] } : void 0,
       dry: flags.dry,
       go: flags.go,
       cookie

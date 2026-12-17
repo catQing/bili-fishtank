@@ -777,7 +777,7 @@ export function apply(ctx, options = {}) {
       const wikiMeme = await memeWiki.lookupText(message).catch(() => null)
       const prompt = composeReplyPrompt({
         identity: config.identity,
-        state: `${describeMood(life.mood, life.moodCause)}；地点：${life.location ?? '鱼缸角落'}`,
+        state: `${describeMood(life.mood, life.moodCause)}；地点：${life.location ?? '自己的小屋'}`,
         relationship: config.ownerName
           ? `${formatRelationship(profile)}；你叫他「${config.ownerName}」`
           : formatRelationship(profile),
@@ -1062,7 +1062,7 @@ export function apply(ctx, options = {}) {
       }
     } catch {}
     const prompt = composeWatchPrompt({
-      state: `${describeMood(life.mood, life.moodCause)}；地点：${life.location ?? '鱼缸角落'}`,
+      state: `${describeMood(life.mood, life.moodCause)}；地点：${life.location ?? '自己的小屋'}`,
       video: summary || `${video.title}\n${video.desc ?? ''}`,
       memes: watchMemeLine ? [watchMemeLine] : []
     })
@@ -1252,7 +1252,8 @@ export function apply(ctx, options = {}) {
     } else {
       const name = await resolveOwnerName()
       text = withOwnerMention(text, name)
-      sent = await dispatcher.sendComment({ oid: video.aid, bvid: video.bvid, message: text, type: 1 })
+      const shareAt = name && owner ? { [name]: Number(owner) } : undefined
+      sent = await dispatcher.sendComment({ oid: video.aid, bvid: video.bvid, message: text, type: 1, atNameToMid: shareAt })
     }
 
     if (sent?.ok) {
@@ -1706,13 +1707,14 @@ export function apply(ctx, options = {}) {
           const wait = gap - (at - (life.lastMentionAt ?? 0))
           if (wait > 0) return lifeError('COOLDOWN', `刚在评论区 @ 过，还要等 ${Math.ceil(wait / 60000)} 分钟`, { retryAfterMs: wait })
           const name = await resolveOwnerName()
-          // 评论区 @ 是纯文本按昵称识别（B 站没有 at_name_to_mid 参数）；正文里不能再出现别的 @
+          // 评论区 @ 需要带 at_name_to_mid（{昵称: 数字mid}），否则会被 B 站判成普通 @ 文本进审核（state 17）；正文里不能再出现别的 @
           const bodyText = text.replace(/^@\S+\s*/u, '').trim()
           if (bodyText.includes('@')) {
             return lifeError('BAD_ARGS', `正文里不要写 @（会自动加 @${name || '主人'}），请去掉 @ 后重试`)
           }
           const finalText = withOwnerMention(bodyText, name)
-          const sent = await dispatcher.sendComment({ oid: String(video.aid), bvid: video.bvid, message: finalText, root: '0', parent: '0', type: 1 })
+          const atMap = name && owner ? { [name]: Number(owner) } : undefined
+          const sent = await dispatcher.sendComment({ oid: String(video.aid), bvid: video.bvid, message: finalText, root: '0', parent: '0', type: 1, atNameToMid: atMap })
           if (!sent?.ok) return lifeError(sent?.code ?? 'SEND_FAILED', String(sent?.message ?? '发送失败'))
           life.mentionCount = (life.mentionCount ?? 0) + 1
           life.lastMentionAt = at

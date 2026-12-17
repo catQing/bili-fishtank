@@ -46,7 +46,7 @@ function relationshipFor(profile) {
 }
 
 function stateLine(life) {
-  return `${describeMood(life.mood, life.moodCause)}；地点：${life.location ?? '鱼缸角落'}`
+  return `${describeMood(life.mood, life.moodCause)}；地点：${life.location ?? '自己的小屋'}`
 }
 
 export async function processInbox({

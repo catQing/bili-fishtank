@@ -35,7 +35,7 @@ export function createDispatcher({ runBili, outbox } = {}) {
   }
 
   return {
-    async sendComment({ oid, bvid, message, root, parent, type = 1 }) {
+    async sendComment({ oid, bvid, message, root, parent, type = 1, atNameToMid }) {
       const blocker = await pendingBlocker('SendComment', bvid)
       if (blocker) return { ok: false, code: 'PENDING_UNCONFIRMED', message: '上一条评论结果未知（可能已发出），先别重发；等确认后再试' }
       const args = ['comment', '--oid', String(oid), '--message', message, '--type', String(type)]
@@ -45,6 +45,11 @@ export function createDispatcher({ runBili, outbox } = {}) {
       }
       if (parent !== undefined && parent !== null && String(parent).trim() !== '' && String(parent) !== '0') {
         args.push('--parent', String(parent))
+      }
+      if (atNameToMid && typeof atNameToMid === 'object') {
+        for (const [name, mid] of Object.entries(atNameToMid)) {
+          if (name && mid) args.push('--at-name', String(name), '--at-mid', String(mid))
+        }
       }
       const dry = await runBili([...args, '--dry'])
       if (!dry?.ok) return dry

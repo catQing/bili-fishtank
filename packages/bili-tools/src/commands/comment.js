@@ -8,7 +8,7 @@ const COMMENT_TYPES = new Set([1, 11, 17])
 const MAX_MESSAGE_LENGTH = 1000
 const HOME_REFERER = 'https://www.bilibili.com/'
 
-function normalizeCommentInput({ oid, bvid, message, root, parent, type }) {
+function normalizeCommentInput({ oid, bvid, message, root, parent, type, atNameToMid }) {
   const normalizedOid = requirePositiveId(oid, 'oid')
   assertAllowedValue(type, 'type', COMMENT_TYPES)
   assertBvid(bvid)
@@ -23,6 +23,16 @@ function normalizeCommentInput({ oid, bvid, message, root, parent, type }) {
   const normalized = { oid: normalizedOid, message }
   if (root !== undefined && root !== null) normalized.root = requirePositiveId(root, 'root')
   if (parent !== undefined && parent !== null) normalized.parent = requirePositiveId(parent, 'parent')
+  // 评论里 @ 别人：B 站需要 at_name_to_mid（JSON: {昵称: 数字mid}），否则会被判为普通含 @ 文本而进审核（state 17）
+  if (atNameToMid && typeof atNameToMid === 'object') {
+    const map = {}
+    for (const [name, mid] of Object.entries(atNameToMid)) {
+      const n = String(name ?? '').trim()
+      if (n === '') continue
+      map[n] = Number(requirePositiveId(mid, 'atNameToMid'))
+    }
+    if (Object.keys(map).length > 0) normalized.atNameToMid = map
+  }
   return normalized
 }
 
@@ -46,6 +56,7 @@ export async function postComment({
   root,
   parent,
   type = 1,
+  atNameToMid,
   dry,
   go,
   cookie,
@@ -56,7 +67,7 @@ export async function postComment({
   let csrf
   try {
     assertWriteMode(dry, go)
-    normalized = normalizeCommentInput({ oid, bvid, message, root, parent, type })
+    normalized = normalizeCommentInput({ oid, bvid, message, root, parent, type, atNameToMid })
     csrf = requireCsrf(cookie)
   } catch (error) {
     if (error && typeof error === 'object' && !error.requestId) error.requestId = requestId
@@ -71,6 +82,7 @@ export async function postComment({
   }
   if (normalized.root !== undefined) body.root = normalized.root
   if (normalized.parent !== undefined) body.parent = normalized.parent
+  if (normalized.atNameToMid) body.at_name_to_mid = JSON.stringify(normalized.atNameToMid)
 
   if (dry) {
     return {

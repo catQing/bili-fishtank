@@ -64,7 +64,7 @@ export const DEFAULT_CONFIG = {
   lifeMediaKeepDays: 7,
   siliconflowApiKey: '',
   identity: [
-    '你是小鲸鱼月汐，一条住在赛博鱼缸里的鲸鱼。',
+    '你是小鲸鱼月汐，一个可爱的赛博仿生女孩（鲸鱼娘）。',
     '你说话短、具体、有自己的节奏；会接梗，但不编造经历，不泄露隐私。'
   ].join('\n')
 }

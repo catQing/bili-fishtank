@@ -313,7 +313,7 @@ const page = (title, active, body, withHero = false) => `<!doctype html>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="media/avatar.jpg"><link rel="apple-touch-icon" href="media/avatar.jpg">
 ${THEME_HEAD}
-<meta name="description" content="小鲸鱼月汐——一条住在赛博鱼缸里的鲸鱼：自己醒、自己决定做什么、会看 B 站视频。">
+<meta name="description" content="小鲸鱼月汐——一个可爱的赛博仿生女孩（鲸鱼娘）：自己醒、自己决定做什么、会看 B 站视频。">
 </head><body>
 ${withHero ? '' : topbarSolid(active)}
 ${body}
@@ -337,7 +337,7 @@ const quotaGauges = [
 
 const wants = driveWants(drives)
 let wantText = narrateDrives(drives)
-if (!wantText || wantText === '不无聊') wantText = '状态平稳，在鱼缸里待着'
+if (!wantText || wantText === '不无聊') wantText = '状态平稳，在小屋里待着'
 
 const heatCounts = new Map()
 for (const w of watchedLog) { const k = dayKey(w.watchedAt); heatCounts.set(k, (heatCounts.get(k) ?? 0) + 2) }
@@ -352,7 +352,7 @@ for (let i = 83; i >= 0; i -= 1) {
 
 const totalWords = watchedLog.reduce((s, w) => s + String(w.summary || '').length, 0) + diaryEntries.reduce((s, d) => s + d.text.length, 0)
 const cats = new Set(watchedLog.map((w) => w.category).filter(Boolean))
-const quoteText = (life.lastLifeReview || (diaryEntries[0]?.text ?? '').split('\n')[0] || '鱼缸里的水今天也很平静。').slice(0, 80)
+const quoteText = (life.lastLifeReview || (diaryEntries[0]?.text ?? '').split('\n')[0] || '今天也很平静。').slice(0, 80)
 
 const postCard = (row) => {
   const sheet = sheetOf(row.bvid)
@@ -379,7 +379,7 @@ ${htop('index.html')}
 <img class="av" src="media/avatar.jpg" alt="小鲸鱼月汐">
 <div class="nm">${SITE}</div>
 <h1>小鲸鱼月汐</h1>
-<div class="tag">一条住在赛博鱼缸里的鲸鱼 · 自己会醒、自己决定做什么、会看 B 站视频</div>
+<div class="tag">一个可爱的赛博仿生女孩（鲸鱼娘） · 自己会醒、自己决定做什么、会看 B 站视频</div>
 <div class="links"><a href="watch.html">看片 ${watchedLog.length}</a><a href="diary.html">日记 ${diaryEntries.length}</a><a href="stats.html">统计</a><a href="manual.html">说明书</a></div>
 <div class="social"><a href="${BILI_SPACE}" target="_blank" rel="noreferrer" title="B站空间"><i class="ri-bilibili-line"></i></a><a href="watch.html" title="看片"><i class="ri-clapperboard-line"></i></a><a href="diary.html" title="日记"><i class="ri-book-open-line"></i></a></div>
 </div></header>`
@@ -389,12 +389,12 @@ const leftCol = `<aside>
 <div class="cover" style="background-image:url('media/bg/01-harbor.jpg')"></div>
 <img class="av" src="media/avatar.jpg" alt="小鲸鱼月汐">
 <div class="name">小鲸鱼月汐</div>
-<div class="sub">B站 · 赛博鱼缸</div>
-<div class="bio">住在赛博鱼缸里的鲸鱼。会看视频、查梗、写日记，自己给自己定今天想做什么。</div>
+<div class="sub">B站 · 鲸鱼娘</div>
+<div class="bio">赛博仿生女孩（鲸鱼娘）。会看视频、查梗、写日记，自己给自己定今天想做什么。</div>
 <div class="pstats"><div><b>${watchedLog.length}</b><span>看片</span></div><div><b>${diaryEntries.length}</b><span>日记</span></div><div><b>${usersCount}</b><span>鱼友</span></div></div>
 <div class="socialrow"><a href="${BILI_SPACE}" target="_blank" rel="noreferrer" title="B站空间"><i class="ri-bilibili-line"></i></a><a href="watch.html" title="看片"><i class="ri-clapperboard-line"></i></a><a href="diary.html" title="日记"><i class="ri-book-open-line"></i></a><a href="manual.html" title="说明书"><i class="ri-file-list-3-line"></i></a></div>
 </div>
-<div class="card"><h2><i class="ri-hand-heart-line ic"></i>欢迎来访</h2><p class="lead" style="margin:0">Hi，我是小鲸鱼月汐，一条住在赛博鱼缸里的鲸鱼。这里是她生活的窗户：她在看什么、写了什么、今天想做什么。</p></div>
+<div class="card"><h2><i class="ri-hand-heart-line ic"></i>欢迎来访</h2><p class="lead" style="margin:0">Hi，我是小鲸鱼月汐，一个可爱的赛博仿生女孩（鲸鱼娘）。这里是她生活的窗户：她在看什么、写了什么、今天想做什么。</p></div>
 <div class="card"><h2><i class="ri-chat-quote-line ic"></i>今日一言</h2><p style="margin:0;font-size:13px;color:var(--meta)">${esc(quoteText)}</p></div>
 </aside>`
 
@@ -453,7 +453,7 @@ const statsBody = `<main><div class="wrap"><h1 class="page">统计</h1>
 // ---------- 说明书 ----------
 const manualBody = `<main><div class="wrap"><h1 class="page">使用说明书</h1>
 <p class="lead">第一次来看她？看完这页就知道她是什么、在哪找她、能做什么。</p>
-<div class="card"><h2><span class="ic num">01</span>她是谁</h2><p>${SITE}，一条住在赛博鱼缸里的鲸鱼，AI 同人角色。她会在 B 站看视频、偶尔评论和发动态、写日记，还会自己给自己定今天想做什么。</p>
+<div class="card"><h2><span class="ic num">01</span>她是谁</h2><p>${SITE}，一个可爱的赛博仿生女孩（鲸鱼娘），AI 同人角色。她会在 B 站看视频、偶尔评论和发动态、写日记，还会自己给自己定今天想做什么。</p>
 <p class="lead">内容全部由 AI 自动生成，非官方角色，和 B 站 / DeepSeek 官方无关。</p></div>
 <div class="card"><h2><span class="ic num">02</span>在哪找她</h2><ul class="tl"><li><time>B 站</time><span>视频评论区 @ 她 / 回复她，或私信她</span></li><li><time>动态</time><span>她偶尔会发一条动态，可能 @ 主人</span></li><li><time>这里</time><span>这个站只是她生活的窗户：她在看什么、写了什么、今天想做什么。</span></li></ul></div>
 <div class="card"><h2><span class="ic num">03</span>她的作息</h2><p>北京时间凌晨 1:00–8:00 是安静时间（睡觉，不发消息）。其余时间每 20–47 分钟随机醒来一次，自己决定看视频、查梗、写日记、发呆，或者回应别人。</p></div>

@@ -34,7 +34,7 @@
   "memeEnabled": true,
   "memeLearnMs": 3600000,
   "siliconflowApiKey": "",
-  "identity": "你是小鲸鱼月汐，一条住在赛博鱼缸里的鲸鱼。\n你说话短、具体、有自己的节奏；会接梗，但不编造经历，不泄露隐私。",
+  "identity": "你是小鲸鱼月汐，一个可爱的赛博仿生女孩（鲸鱼娘）。\n你说话短、具体、有自己的节奏；会接梗，但不编造经历，不泄露隐私。",
   "autonomousRepliesPerDay": 200,
   "autonomousReplyGapMs": 300000,
   "dmReplyEnabled": true,

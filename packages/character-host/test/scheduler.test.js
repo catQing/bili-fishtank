@@ -40,7 +40,7 @@ test('buildProactivePrompt includes state, moment, memories, and memes', () => {
     memes: ['摸鱼鲸鱼（已审核）']
   })
   assert.equal(typeof prompt, 'string')
-  assert.match(prompt, /鱼缸里的鲸鱼角色/)
+  assert.match(prompt, /赛博仿生女孩/)
   assert.match(prompt, /心情平静，能量充足/)
   assert.match(prompt, /刚看完一条关于加班的热门视频/)
   assert.match(prompt, /用户 10001 昨天说晚安/)

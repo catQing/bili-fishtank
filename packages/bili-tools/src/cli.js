@@ -323,6 +323,7 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
       root: flags.root,
       parent: flags.parent,
       type: integerFlag(flags.type),
+      atNameToMid: flags['at-mid'] && flags['at-name'] ? { [flags['at-name']]: flags['at-mid'] } : undefined,
       dry: flags.dry,
       go: flags.go,
       cookie

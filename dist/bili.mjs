@@ -11126,7 +11126,7 @@ ${USAGE}`);
   if (command === "auth" && (flags.login === true || positional[0] === "login")) {
     return runLogin(flags, io);
   }
-  const cookie = cookieHeader(readCredentials(cookieFile));
+  const cookie = ["web-search", "web-read"].includes(command) ? "" : cookieHeader(readCredentials(cookieFile));
   if (command === "auth") {
     outputJson(io, await authStatus({ cookie }));
     return 0;

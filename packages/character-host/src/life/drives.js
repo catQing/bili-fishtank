@@ -50,6 +50,7 @@ export const ACTION_DELTAS = {
   reply: { energy: -0.02, social: -0.12 },
   dm: { energy: -0.02, social: -0.10 },
   share: { energy: -0.02, social: -0.10, boredom: -0.05 },
+  share_comment: { energy: -0.02, social: -0.10, boredom: -0.05 },
   dynamic: { energy: -0.03, social: -0.08 },
   diary: { energy: -0.03, boredom: -0.10, social: -0.05 },
   remember: { energy: -0.01 },

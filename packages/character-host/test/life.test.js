@@ -67,6 +67,8 @@ test('computeDailyQuotas resets counters across day boundaries', () => {
   assert.equal(quotas.comments.max, 200)
   assert.equal(quotas.shares.used, 0)
   assert.equal(quotas.shares.max, 6)
+  assert.equal(quotas.mentionShares.used, 0)
+  assert.equal(quotas.mentionShares.max, 6)
   assert.equal(quotas.dynamics.used, 1)
   assert.equal(quotas.dynamics.max, 1)
   assert.equal(quotas.watches.used, 1)

@@ -29,7 +29,7 @@ test('parseLifeToolDecision requires an idle reason and accepts done:true', () =
 
 test('lifeToolCatalog lists the core tools', () => {
   const text = lifeToolCatalog()
-  for (const name of ['bili_browse', 'bili_watch', 'bili_comment', 'bili_share', 'idle', 'remember', 'plan_reminder']) {
+  for (const name of ['bili_browse', 'bili_watch', 'bili_comment', 'bili_share_dm', 'bili_share_comment', 'idle', 'remember', 'plan_reminder']) {
     assert.match(text, new RegExp(name))
   }
 })

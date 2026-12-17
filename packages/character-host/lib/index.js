@@ -162,6 +162,10 @@ export function apply(ctx, options = {}) {
     shareCount: 0,
     lastShareAt: 0,
     sharedBvids: [],
+    mentionDay: todayInShanghai(Date.now()),
+    mentionCount: 0,
+    lastMentionAt: 0,
+    mentionBvids: [],
     dmDay: todayInShanghai(Date.now()),
     dmRepliesToday: 0,
     lastMemoryExtractAt: 0,
@@ -1467,45 +1471,62 @@ export function apply(ctx, options = {}) {
           logger('[character-host] 生活循环发了顶楼评论', { bvid: video.bvid, chars: text.length })
           return { ok: true, sent: true }
         }
-        case 'bili_share': {
+        case 'bili_share_dm': {
           const text = String(args.text ?? '').trim()
           if (text === '' || text.length > 1000) return lifeError('BAD_ARGS', '分享文案必须在 1-1000 字之间')
           if (config.shareEnabled === false || !dispatcher) return lifeError('DISABLED', '分享功能已关闭')
           const video = life.lastWatched
           if (!video?.bvid || !video?.aid) return lifeError('NO_VIDEO', '你还没看视频——先用 bili_watch 看一个')
-          if ((life.sharedBvids ?? []).includes(video.bvid)) return lifeError('ALREADY_SHARED', '这个视频已经分享过了')
+          if ((life.sharedBvids ?? []).includes(video.bvid)) return lifeError('ALREADY_SHARED', '这个视频已经私信分享过了')
           if (life.shareDay !== day) { life.shareDay = day; life.shareCount = 0 }
           const max = Number(config.shareDailyMax ?? 6)
-          if ((life.shareCount ?? 0) >= max) return lifeError('DAILY_LIMIT', `今天的分享额度用完了（${life.shareCount}/${max}），明天 0 点重置`)
+          if ((life.shareCount ?? 0) >= max) return lifeError('DAILY_LIMIT', `今天的私信分享额度用完了（${life.shareCount}/${max}），明天 0 点重置`)
           const gap = Number(config.shareGapMs ?? 3600000)
           const wait = gap - (at - (life.lastShareAt ?? 0))
           if (wait > 0) return lifeError('COOLDOWN', `刚分享过，还要等 ${Math.ceil(wait / 60000)} 分钟`, { retryAfterMs: wait })
-          const configured = config.shareChannel ?? 'dm'
-          const wanted = ['dm', 'comment'].includes(args.channel) ? args.channel : ''
-          const channel = configured === 'both' ? (wanted || 'dm') : configured
-          let sent = null
-          if (channel === 'dm') {
-            const owner = String(config.ownerUid ?? '')
-            if (!owner) return lifeError('NO_OWNER', '还没有配置主人的 UID，不能私信分享')
-            let finalText = withVideoLink(text, video.bvid)
-            if (finalText.length > 300) {
-              const url = `https://www.bilibili.com/video/${video.bvid}`
-              finalText = `${text.slice(0, Math.max(1, 299 - url.length))}\n${url}`
-            }
-            sent = await dispatcher.sendDm({ toUid: owner, message: finalText })
-          } else {
-            if ((life.commentBvids ?? []).includes(video.bvid)) return lifeError('ALREADY_COMMENTED', '这个视频你已经评论过了，评论区分享会重复')
-            const name = await resolveOwnerName()
-            const finalText = withOwnerMention(text, name)
-            sent = await dispatcher.sendComment({ oid: String(video.aid), bvid: video.bvid, message: finalText, type: 1 })
+          const owner = String(config.ownerUid ?? '')
+          if (!owner) return lifeError('NO_OWNER', '还没有配置主人的 UID，不能私信分享')
+          let finalText = withVideoLink(text, video.bvid)
+          if (finalText.length > 300) {
+            const url = `https://www.bilibili.com/video/${video.bvid}`
+            finalText = `${text.slice(0, Math.max(1, 299 - url.length))}\n${url}`
           }
+          const sent = await dispatcher.sendDm({ toUid: owner, message: finalText })
           if (!sent?.ok) return lifeError(sent?.code ?? 'SEND_FAILED', String(sent?.message ?? '发送失败'))
           life.shareCount = (life.shareCount ?? 0) + 1
           life.lastShareAt = at
           life.sharedBvids = [...(life.sharedBvids ?? []), video.bvid].slice(-100)
-          noteAction('share', channel, at)
-          logger('[character-host] 生活循环分享了视频', { bvid: video.bvid, channel })
-          return { ok: true, channel }
+          noteAction('share', 'dm', at)
+          logger('[character-host] 生活循环私信分享了视频', { bvid: video.bvid })
+          return { ok: true, channel: 'dm' }
+        }
+        case 'bili_share_comment': {
+          const text = String(args.text ?? '').trim()
+          if (text === '' || text.length > 1000) return lifeError('BAD_ARGS', '评论正文必须在 1-1000 字之间')
+          if (config.shareEnabled === false || !dispatcher) return lifeError('DISABLED', '分享功能已关闭')
+          const video = life.lastWatched
+          if (!video?.bvid || !video?.aid) return lifeError('NO_VIDEO', '你还没看视频——先用 bili_watch 看一个')
+          if ((life.mentionBvids ?? []).includes(video.bvid)) return lifeError('ALREADY_MENTIONED', '这个视频已经在评论区 @ 过主人了')
+          if ((life.commentBvids ?? []).includes(video.bvid)) return lifeError('ALREADY_COMMENTED', '这个视频你已经评论过了，再发会重复')
+          if (life.mentionDay !== day) { life.mentionDay = day; life.mentionCount = 0 }
+          const max = Number(config.shareDailyMax ?? 6)
+          if ((life.mentionCount ?? 0) >= max) return lifeError('DAILY_LIMIT', `今天的评论区 @ 主人额度用完了（${life.mentionCount}/${max}），明天 0 点重置`)
+          const gap = Number(config.shareGapMs ?? 3600000)
+          const wait = gap - (at - (life.lastMentionAt ?? 0))
+          if (wait > 0) return lifeError('COOLDOWN', `刚在评论区 @ 过，还要等 ${Math.ceil(wait / 60000)} 分钟`, { retryAfterMs: wait })
+          const name = await resolveOwnerName()
+          const finalText = withOwnerMention(text, name)
+          const sent = await dispatcher.sendComment({ oid: String(video.aid), bvid: video.bvid, message: finalText, root: '0', parent: '0', type: 1 })
+          if (!sent?.ok) return lifeError(sent?.code ?? 'SEND_FAILED', String(sent?.message ?? '发送失败'))
+          life.mentionCount = (life.mentionCount ?? 0) + 1
+          life.lastMentionAt = at
+          life.mentionBvids = [...(life.mentionBvids ?? []), video.bvid].slice(-100)
+          life.commentBvids = [...(life.commentBvids ?? []), video.bvid].slice(-100)
+          if (life.engagementDay !== day) { life.engagementDay = day; life.autonomousRepliesToday = 0 }
+          life.autonomousRepliesToday = (life.autonomousRepliesToday ?? 0) + 1
+          noteAction('share_comment', '@主人', at)
+          logger('[character-host] 生活循环在评论区 @ 主人分享了视频', { bvid: video.bvid, chars: finalText.length })
+          return { ok: true, channel: 'comment' }
         }
         case 'bili_post_dynamic': {
           const text = String(args.text ?? '').trim()

@@ -13,8 +13,21 @@ test('classifier keeps owner intent but judges sentiment by content', () => {
     { sentiment: 'neutral', intent: 'owner', boundary: 'none', severity: 0.2, shouldReply: 'yes' }
   )
   assert.deepEqual(
-    classifyByRules('你怎么这么笨', { uid: '10001', ownerUid: '10001' }),
+    classifyByRules('笨死了', { uid: '10001', ownerUid: '10001' }),
     { sentiment: 'critical', intent: 'owner', boundary: 'none', severity: 0.4, shouldReply: 'yes' }
+  )
+  // 玩笑式调侃不算恶意：中性，不扣心情
+  assert.deepEqual(
+    classifyByRules('这鲸鱼娘好呆', { uid: '10002', ownerUid: '10001' }),
+    { sentiment: 'neutral', intent: 'tease', boundary: 'none', severity: 0.2, shouldReply: 'yes' }
+  )
+  assert.deepEqual(
+    classifyByRules('哈哈哈你怎么这么呆', { uid: '10002', ownerUid: '10001' }),
+    { sentiment: 'neutral', intent: 'tease', boundary: 'none', severity: 0.2, shouldReply: 'yes' }
+  )
+  assert.deepEqual(
+    classifyByRules('真菜', { uid: '10002', ownerUid: '10001' }),
+    { sentiment: 'critical', intent: 'tease', boundary: 'none', severity: 0.4, shouldReply: 'yes' }
   )
   assert.deepEqual(
     classifyByRules('你好', { uid: '10002', ownerUid: '10001' }),

@@ -3,7 +3,10 @@ const SEXUAL = ['黄腔', '裸', '性骚扰', '性暗示', '约炮']
 const PRIVACY = ['主人是谁', '住哪', '微信', '电话', 'cookie']
 const PRAISE = ['可爱', '喜欢', '谢谢', '晚安', '摸摸', '加油']
 const GREETING = ['你好', '在吗', '早', '晚安']
-const TEASE = ['笨', '丑', '胖', '傻', '闭嘴', '烦', '菜', '讨厌', '差劲', '难吃', '难看', '呆']
+// 2026-12-18：区分「开玩笑的调侃」和「真的在说不好」——单字（呆/笨/胖/菜）太容易误伤
+const PLAYFUL = ['哈哈', '笑死', '233', '😂', '🤣', 'hhh', '嘻嘻', '嘿嘿', '噗', 'awsl', '贴贴']
+const SOFT_TEASE = ['好呆', '呆呆', '呆萌', '呆头呆脑', '傻乎乎', '憨', '笨蛋', '傻瓜', '小笨蛋', '猪猪', '丑萌']
+const HARD_TEASE = ['闭嘴', '差劲', '难吃', '难看', '讨厌你', '菜鸡', '真菜', '丑死', '蠢死', '笨死', '烦死', '好丑', '丑八怪', '蠢货', '没脑子', '烦人']
 
 function includesAny(text, words) {
   return words.some((word) => text.includes(word))
@@ -27,7 +30,12 @@ export function classifyByRules(text, { uid, ownerUid } = {}) {
   if (includesAny(value, PRAISE)) {
     return wrap({ sentiment: 'friendly', intent: 'praise', boundary: 'none', severity: 0.5, shouldReply: 'yes' })
   }
-  if (includesAny(value, TEASE)) {
+  // 玩笑/亲昵的调侃（"这鲸鱼娘好呆" / "哈哈哈笨蛋"）：不算恶意，中性处理
+  if (includesAny(value, PLAYFUL) || includesAny(value, SOFT_TEASE)) {
+    return wrap({ sentiment: 'neutral', intent: 'tease', boundary: 'none', severity: 0.2, shouldReply: 'yes' })
+  }
+  // 真的在说不好（没有玩笑标记的硬词）
+  if (includesAny(value, HARD_TEASE)) {
     return wrap({ sentiment: 'critical', intent: 'tease', boundary: 'none', severity: 0.4, shouldReply: 'yes' })
   }
   if (includesAny(value, GREETING)) {

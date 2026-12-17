@@ -95,7 +95,7 @@ html[data-theme="dark"]{
 }
 body{font:15px/1.75 "LXGW WenKai Screen","LXGW WenKai","PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:var(--text);background:var(--page-bg);min-height:100vh}
 a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
-.wrap{max-width:1280px;margin:0 auto;padding:0 22px}
+.wrap{max-width:112rem;margin:0 auto;padding:0 16px}
 /* ===== hero ===== */
 .hero{position:relative;height:100vh;height:100svh;min-height:560px;background:#cfd9ec;overflow:hidden}
 .hbg{position:absolute;inset:0;background-size:cover;background-position:center 40%;opacity:0;transition:opacity 1s linear;will-change:opacity;backface-visibility:hidden}
@@ -133,8 +133,8 @@ a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
 @keyframes waveMove{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 /* ===== content ===== */
 main{padding:8px 0 46px}
-.cols{display:grid;grid-template-columns:264px minmax(0,1fr) 264px;gap:20px;align-items:start}
-@media(max-width:1200px){.cols{grid-template-columns:250px minmax(0,1fr)}.rightcol{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}}
+.cols{display:grid;grid-template-columns:290px minmax(0,1fr) 290px;gap:20px;align-items:start}
+@media(max-width:1280px){.cols{grid-template-columns:260px minmax(0,1fr)}.rightcol{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}}
 @media(max-width:820px){.cols{grid-template-columns:1fr}.rightcol{grid-template-columns:1fr}}
 .card{background:var(--card-bg);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px;margin-bottom:16px}
 .card h2{font-size:14.5px;margin:0 0 12px;color:var(--text);display:flex;align-items:center;gap:7px}
@@ -167,6 +167,7 @@ main{padding:8px 0 46px}
 .btn.ghost{background:var(--primary-soft);color:var(--primary)}
 /* posts grid */
 .postgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+@media(min-width:1520px){.postgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px){.postgrid{grid-template-columns:1fr}}
 .pcard{display:flex;flex-direction:column;background:var(--card-bg);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);transition:transform .18s,box-shadow .18s}
 .pcard:hover{transform:translateY(-3px);box-shadow:0 .6rem .9rem #1111191f,0 .1rem .3rem #11111914;text-decoration:none}

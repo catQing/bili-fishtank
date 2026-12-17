@@ -11,7 +11,7 @@ import { readDynamicComments } from './commands/dynamic-comments.js'
 import { listSessions, readMessages } from './commands/dm.js'
 import { sendDm } from './commands/dm-send.js'
 import { postComment } from './commands/comment.js'
-import { postDynamic } from './commands/dynamic.js'
+import { postDynamic, removeDynamic } from './commands/dynamic.js'
 import { decideLike } from './commands/like.js'
 import { dealFavorite } from './commands/fav.js'
 import { modifyFollow } from './commands/follow.js'
@@ -32,7 +32,7 @@ const USAGE = [
   '  dm                              --sessions | --messages --talker <id>',
   '  dm-send                        发送私信 (--to --message --dry|--go)',
   '  comment                         发表评论 (--oid --bvid --message --root --parent --type --dry|--go)',
-  '  dynamic                         发布动态 (--text --at-mid --at-name --dry|--go)',
+  '  dynamic                         发布/删除动态 (--text [--at-mid --at-name] | --rm --id <dyn_id> --dry|--go)',
   '  like                            点赞 (--bvid --check --unlike --dry|--go)',
   '  fav                             收藏 (--aid --media --del --dry|--go)',
   '  follow                          关注 (--fid --unfollow --dry|--go)',
@@ -106,6 +106,10 @@ function requiredError(command, flags, positional) {
       return 'dm --messages 需要 --talker <id>'
     }
     return null
+  }
+  if (command === 'dynamic') {
+    if (flags.rm) return hasValue(flags.id) ? null : 'dynamic --rm 需要 --id <dyn_id>'
+    return hasValue(flags.text) ? null : 'dynamic 需要 --text'
   }
   const names = REQUIRED_FLAGS[command]
   if (!names) return null
@@ -305,6 +309,15 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
     return 0
   }
   if (command === 'dynamic') {
+    if (flags.rm) {
+      outputJson(io, await removeDynamic({
+        dynamicId: flags.id,
+        dry: flags.dry,
+        go: flags.go,
+        cookie
+      }))
+      return 0
+    }
     outputJson(io, await postDynamic({
       text: flags.text,
       atMid: flags['at-mid'],

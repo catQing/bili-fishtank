@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { postComment } from '../src/commands/comment.js'
-import { postDynamic } from '../src/commands/dynamic.js'
+import { postDynamic, removeDynamic } from '../src/commands/dynamic.js'
 
 const COOKIE = 'SESSDATA=sess; bili_jct=csrf-token; buvid3=buvid'
 const NAV_OK = { code: 0, data: { isLogin: true } }
@@ -493,5 +493,63 @@ test('postDynamic keeps non-retryable 4xx HTTP errors', async () => {
       error.code === 'HTTP_ERROR' &&
       error.retryable === false &&
       typeof error.requestId === 'string'
+  )
+})
+
+test('removeDynamic dry-run needs no fetch and validates input', async () => {
+  const { state, fetchImpl } = countingFetch()
+  const out = await removeDynamic({ dynamicId: '1282793468764094471', dry: true, cookie: COOKIE, fetchImpl })
+  assert.equal(out.ok, true)
+  assert.equal(out.message, 'dry-run')
+  assert.deepEqual(out.data, { dry: true, action: 'rm', dynamicId: '1282793468764094471' })
+  assert.equal(state.calls, 0)
+  await assert.rejects(() => removeDynamic({ dynamicId: '', dry: true, cookie: COOKIE, fetchImpl }), (e) => e.code === 'BAD_ARGUMENTS')
+  await assert.rejects(() => removeDynamic({ dynamicId: 'abc', go: true, cookie: COOKIE, fetchImpl }), (e) => e.code === 'BAD_ARGUMENTS')
+  await assert.rejects(() => removeDynamic({ dynamicId: '1', go: true, cookie: 'SESSDATA=x', fetchImpl }), (e) => e.code === 'BAD_CREDENTIALS')
+  await assert.rejects(() => removeDynamic({ dynamicId: '1', cookie: COOKIE, fetchImpl }), (e) => e.code === 'BAD_ARGUMENTS')
+})
+
+test('removeDynamic posts multipart form to rm_dynamic', async () => {
+  const requests = []
+  const fetchImpl = async (url, init = {}) => {
+    requests.push({ url: String(url), init })
+    return jsonResponse({ code: 0, message: 'OK', data: {} })
+  }
+  const out = await removeDynamic({ dynamicId: '1282793468764094471', go: true, cookie: COOKIE, fetchImpl })
+  assert.equal(out.ok, true)
+  assert.equal(out.message, 'OK')
+  assert.equal(requests.length, 1)
+  const [req] = requests
+  assert.match(req.url, /rm_dynamic/)
+  assert.equal(req.init.method, 'POST')
+  assert.ok(req.init.body instanceof FormData)
+  assert.equal(req.init.body.get('dynamic_id'), '1282793468764094471')
+  assert.equal(req.init.body.get('csrf'), 'csrf-token')
+  assert.equal(req.init.body.get('csrf_token'), 'csrf-token')
+})
+
+test('removeDynamic treats 500404 as already deleted and maps other failures', async () => {
+  const already = async () => jsonResponse({ code: 500404, message: '已经删除过该动态' })
+  const out = await removeDynamic({ dynamicId: '1', go: true, cookie: COOKIE, fetchImpl: already })
+  assert.equal(out.ok, true)
+  assert.equal(out.message, 'already-deleted')
+  assert.equal(out.data.alreadyDeleted, true)
+
+  const failed = async () => jsonResponse({ code: 500406, message: '动态不是自己的' })
+  await assert.rejects(
+    () => removeDynamic({ dynamicId: '1', go: true, cookie: COOKIE, fetchImpl: failed }),
+    (e) => e.code === 'DYNAMIC_DELETE_FAILED' && e.details?.code === 500406
+  )
+
+  const risk = async () => new Response('', { status: 412 })
+  await assert.rejects(
+    () => removeDynamic({ dynamicId: '1', go: true, cookie: COOKIE, fetchImpl: risk }),
+    (e) => e.code === 'RISK_CONTROL' && e.retryable === true
+  )
+
+  const net = async () => { throw new TypeError('net down') }
+  await assert.rejects(
+    () => removeDynamic({ dynamicId: '1', go: true, cookie: COOKIE, fetchImpl: net }),
+    (e) => e.code === 'UNCONFIRMED' && e.cause?.code === 'NETWORK'
   )
 })

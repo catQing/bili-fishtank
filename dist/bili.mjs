@@ -10461,6 +10461,74 @@ async function postDynamic({ text, atMid, atName, dry, go, cookie, fetchImpl = f
   }
   return { ok: true, code: 0, message: "OK", requestId, data: { dynamicId } };
 }
+var DELETE_URL = "https://api.vc.bilibili.com/dynamic_svr/v1/dynamic_svr/rm_dynamic";
+async function removeDynamic({ dynamicId, dry, go, cookie, fetchImpl = fetch } = {}) {
+  const requestId = newRequestId();
+  let csrf;
+  let id;
+  try {
+    assertWriteMode(dry, go);
+    id = requirePositiveId(dynamicId, "id");
+    csrf = requireCsrf(cookie);
+  } catch (error) {
+    if (error && typeof error === "object" && !error.requestId) error.requestId = requestId;
+    throw error;
+  }
+  if (dry) {
+    return {
+      ok: true,
+      code: 0,
+      message: "dry-run",
+      requestId,
+      data: { dry: true, action: "rm", dynamicId: id }
+    };
+  }
+  const form = new FormData();
+  form.append("dynamic_id", id);
+  form.append("csrf", csrf);
+  form.append("csrf_token", csrf);
+  const payload = await requestWrite((async () => {
+    let response;
+    try {
+      response = await fetchImpl(DELETE_URL, {
+        method: "POST",
+        headers: { "user-agent": UA, referer: REFERER, cookie },
+        body: form,
+        signal: AbortSignal.timeout(2e4)
+      });
+    } catch (error) {
+      throw new BiliError("NETWORK", "\u8BF7\u6C42\u5931\u8D25\uFF08\u7F51\u7EDC\u5F02\u5E38\u6216\u8D85\u65F6\uFF09", { retryable: true, cause: error });
+    }
+    if (response.status === 412 || response.status === 429) {
+      throw new BiliError("RISK_CONTROL", `HTTP ${response.status}`, { retryable: true });
+    }
+    let text;
+    try {
+      text = await response.text();
+    } catch (error) {
+      throw new BiliError("NETWORK", "\u8BFB\u53D6\u54CD\u5E94\u5931\u8D25", { retryable: true, cause: error });
+    }
+    if (!response.ok) {
+      throw new BiliError("HTTP_ERROR", `HTTP ${response.status}`, { retryable: response.status >= 500 });
+    }
+    try {
+      return JSON.parse(text);
+    } catch (error) {
+      throw new BiliError("NON_JSON", `HTTP ${response.status} \u975E JSON`, { retryable: false, cause: error });
+    }
+  })(), requestId);
+  if (payload?.code === 500404) {
+    return { ok: true, code: 0, message: "already-deleted", requestId, data: { dynamicId: id, alreadyDeleted: true } };
+  }
+  if (payload?.code !== 0) {
+    const error = new BiliError("DYNAMIC_DELETE_FAILED", `\u5220\u9664\u52A8\u6001\u5931\u8D25\uFF1A${payload?.code ?? "null"} ${payload?.message ?? ""}`, {
+      details: { code: payload?.code ?? null, message: payload?.message ?? null }
+    });
+    error.requestId = requestId;
+    throw error;
+  }
+  return { ok: true, code: 0, message: "OK", requestId, data: { dynamicId: id } };
+}
 
 // packages/bili-tools/src/commands/like.js
 var CHECK_URL = "https://api.bilibili.com/x/web-interface/archive/has/like";
@@ -10764,7 +10832,7 @@ var USAGE = [
   "  dm                              --sessions | --messages --talker <id>",
   "  dm-send                        \u53D1\u9001\u79C1\u4FE1 (--to --message --dry|--go)",
   "  comment                         \u53D1\u8868\u8BC4\u8BBA (--oid --bvid --message --root --parent --type --dry|--go)",
-  "  dynamic                         \u53D1\u5E03\u52A8\u6001 (--text --at-mid --at-name --dry|--go)",
+  "  dynamic                         \u53D1\u5E03/\u5220\u9664\u52A8\u6001 (--text [--at-mid --at-name] | --rm --id <dyn_id> --dry|--go)",
   "  like                            \u70B9\u8D5E (--bvid --check --unlike --dry|--go)",
   "  fav                             \u6536\u85CF (--aid --media --del --dry|--go)",
   "  follow                          \u5173\u6CE8 (--fid --unfollow --dry|--go)",
@@ -10833,6 +10901,10 @@ function requiredError(command, flags, positional) {
       return "dm --messages \u9700\u8981 --talker <id>";
     }
     return null;
+  }
+  if (command === "dynamic") {
+    if (flags.rm) return hasValue2(flags.id) ? null : "dynamic --rm \u9700\u8981 --id <dyn_id>";
+    return hasValue2(flags.text) ? null : "dynamic \u9700\u8981 --text";
   }
   const names = REQUIRED_FLAGS[command];
   if (!names) return null;
@@ -11025,6 +11097,15 @@ ${USAGE}`);
     return 0;
   }
   if (command === "dynamic") {
+    if (flags.rm) {
+      outputJson(io, await removeDynamic({
+        dynamicId: flags.id,
+        dry: flags.dry,
+        go: flags.go,
+        cookie
+      }));
+      return 0;
+    }
     outputJson(io, await postDynamic({
       text: flags.text,
       atMid: flags["at-mid"],

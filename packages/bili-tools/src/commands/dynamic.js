@@ -1,5 +1,5 @@
 import { BiliError, newRequestId, signWbi } from '@fishtank/shared'
-import { requestJson } from '../http-client.js'
+import { requestJson, UA } from '../http-client.js'
 import { assertWriteMode, requireCsrf, requestWrite } from './write-utils.js'
 import { requirePositiveId } from '../validate.js'
 
@@ -116,4 +116,79 @@ export async function postDynamic({ text, atMid, atName, dry, go, cookie, fetchI
     throw error
   }
   return { ok: true, code: 0, message: 'OK', requestId, data: { dynamicId } }
+}
+
+const DELETE_URL = 'https://api.vc.bilibili.com/dynamic_svr/v1/dynamic_svr/rm_dynamic'
+
+// 2026-12-17：删自己的动态。接口要 multipart/form-data（dynamic_id/csrf/csrf_token），
+// 用 urlencoded 会得到 4126143 请求数据错误。
+export async function removeDynamic({ dynamicId, dry, go, cookie, fetchImpl = fetch } = {}) {
+  const requestId = newRequestId()
+  let csrf
+  let id
+  try {
+    assertWriteMode(dry, go)
+    id = requirePositiveId(dynamicId, 'id')
+    csrf = requireCsrf(cookie)
+  } catch (error) {
+    if (error && typeof error === 'object' && !error.requestId) error.requestId = requestId
+    throw error
+  }
+
+  if (dry) {
+    return {
+      ok: true,
+      code: 0,
+      message: 'dry-run',
+      requestId,
+      data: { dry: true, action: 'rm', dynamicId: id }
+    }
+  }
+
+  const form = new FormData()
+  form.append('dynamic_id', id)
+  form.append('csrf', csrf)
+  form.append('csrf_token', csrf)
+  const payload = await requestWrite((async () => {
+    let response
+    try {
+      response = await fetchImpl(DELETE_URL, {
+        method: 'POST',
+        headers: { 'user-agent': UA, referer: REFERER, cookie },
+        body: form,
+        signal: AbortSignal.timeout(20000)
+      })
+    } catch (error) {
+      throw new BiliError('NETWORK', '请求失败（网络异常或超时）', { retryable: true, cause: error })
+    }
+    if (response.status === 412 || response.status === 429) {
+      throw new BiliError('RISK_CONTROL', `HTTP ${response.status}`, { retryable: true })
+    }
+    let text
+    try {
+      text = await response.text()
+    } catch (error) {
+      throw new BiliError('NETWORK', '读取响应失败', { retryable: true, cause: error })
+    }
+    if (!response.ok) {
+      throw new BiliError('HTTP_ERROR', `HTTP ${response.status}`, { retryable: response.status >= 500 })
+    }
+    try {
+      return JSON.parse(text)
+    } catch (error) {
+      throw new BiliError('NON_JSON', `HTTP ${response.status} 非 JSON`, { retryable: false, cause: error })
+    }
+  })(), requestId)
+
+  if (payload?.code === 500404) {
+    return { ok: true, code: 0, message: 'already-deleted', requestId, data: { dynamicId: id, alreadyDeleted: true } }
+  }
+  if (payload?.code !== 0) {
+    const error = new BiliError('DYNAMIC_DELETE_FAILED', `删除动态失败：${payload?.code ?? 'null'} ${payload?.message ?? ''}`, {
+      details: { code: payload?.code ?? null, message: payload?.message ?? null }
+    })
+    error.requestId = requestId
+    throw error
+  }
+  return { ok: true, code: 0, message: 'OK', requestId, data: { dynamicId: id } }
 }

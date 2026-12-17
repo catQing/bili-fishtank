@@ -357,6 +357,20 @@ test('runCli dynamic --dry prints the dry-run body without fetching', async (t) 
   assert.equal(calls.length, 0)
 })
 
+test('runCli dynamic --rm --id --dry prints the dry-run payload', async (t) => {
+  const file = writeTempCredentials(t)
+  const calls = mockFetch(t, () => {
+    throw new Error('dry-run must not fetch')
+  })
+  const out = captureIo()
+  const code = await runCli(['dynamic', '--rm', '--id', '1282793468764094471', '--dry', '--cookie-file', file], out.io)
+  assert.equal(code, 0)
+  const payload = JSON.parse(out.stdout)
+  assert.equal(payload.message, 'dry-run')
+  assert.deepEqual(payload.data, { dry: true, action: 'rm', dynamicId: '1282793468764094471' })
+  assert.equal(calls.length, 0)
+})
+
 test('runCli like accepts false/true for --unlike and defaults to like', async (t) => {
   const file = writeTempCredentials(t)
   const calls = mockFetch(t, () => {

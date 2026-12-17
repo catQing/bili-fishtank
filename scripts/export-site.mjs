@@ -122,8 +122,8 @@ a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
 .hcard .social{margin-top:10px;display:flex;justify-content:center;gap:8px}
 .hcard .social a{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);font-size:15px;color:#fff}
 .hcard .social a:hover{background:rgba(255,255,255,.28);text-decoration:none}
-.scrollhint{position:absolute;z-index:4;left:50%;bottom:96px;transform:translateX(-50%);width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#fff;display:grid;place-items:center;font-size:22px;line-height:1;text-shadow:0 1px 6px rgba(0,10,30,.35);animation:bob 1.8s ease-in-out infinite;pointer-events:none;cursor:pointer}
-.scrollhint i{display:block}
+.scrollhint{position:absolute;z-index:4;left:50%;bottom:94px;transform:translateX(-50%);color:#fff;font-size:44px;line-height:1;text-shadow:0 2px 12px rgba(0,10,30,.55);animation:bob 1.8s ease-in-out infinite;pointer-events:none;cursor:pointer}
+.scrollhint i{display:block;-webkit-text-stroke:1.2px rgba(255,255,255,.85)}
 @keyframes bob{0%,100%{transform:translate(-50%,-2px)}50%{transform:translate(-50%,6px)}}
 .wavewrap{position:absolute;z-index:3;left:0;right:0;bottom:-1px;height:86px;overflow:hidden;pointer-events:none}
 .wavewrap svg{position:absolute;left:0;bottom:0;width:200%;height:100%;display:block}

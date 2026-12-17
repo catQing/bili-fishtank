@@ -3,7 +3,8 @@ import { validateMemory } from './notes.js'
 export function extractPrompt(events) {
   return [
     '从这些真实事件中提取值得长期记住的记忆。允许跳过。',
-    '只输出 JSON：{"candidates":[{"text":"...","type":"fact|episodic|pattern|preference|commitment|boundary","sourceEventIds":["..."],"quotes":[{"eventId":"...","text":"原文连续片段"}]}]}',
+    '只输出 JSON：{"candidates":[{"text":"...","type":"fact|episodic|pattern|preference|commitment|boundary","importance":0.0,"sourceEventIds":["..."],"quotes":[{"eventId":"...","text":"原文连续片段"}]}]}',
+    '每条给一个 importance（0-1，越值得长期记住越高，普通寒暄 0.2-0.4）：',
     '每条候选必须覆盖 sourceEventIds 的每一条，引用必须逐字出现在原文中。',
     '没有明确依据就返回 {"candidates":[]}。',
     JSON.stringify(events)

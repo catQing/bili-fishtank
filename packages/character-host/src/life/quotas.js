@@ -28,6 +28,10 @@ export function computeDailyQuotas({ life = {}, config = {}, today = '', dayOf =
       used: sameDay('mentionDay') ? num(life.mentionCount, 0) : 0,
       max: num(config.shareDailyMax, 6)
     },
+    dmProactive: {
+      used: sameDay('dmProactiveDay') ? num(life.dmProactiveCount, 0) : 0,
+      max: 2
+    },
     dynamics: {
       used: sameDay('postsDay') ? num(life.postsToday, 0) : 0,
       max: num(config.dailyMax, 1)

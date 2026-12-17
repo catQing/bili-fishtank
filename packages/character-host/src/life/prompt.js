@@ -7,7 +7,8 @@ const fmtQuotas = (q = {}) => [
   `评论区@ ${q.mentionShares?.used ?? 0}/${q.mentionShares?.max ?? 0}`,
   `动态 ${q.dynamics?.used ?? 0}/${q.dynamics?.max ?? 0}`,
   `看视频 ${q.watches?.used ?? 0}/${q.watches?.max ?? 0}`,
-  `日记 ${q.diaries?.used ?? 0}/${q.diaries?.max ?? 0}`
+  `日记 ${q.diaries?.used ?? 0}/${q.diaries?.max ?? 0}`,
+  `主动私信 ${q.dmProactive?.used ?? 0}/${q.dmProactive?.max ?? 2}`
 ].join(' · ')
 
 const clock = (at) => {
@@ -27,6 +28,7 @@ export function buildLifePrompt({
   recentActions = [],
   watched = null,
   intentions = [],
+  lessons = [],
   memories = [],
   memes = [],
   observations = []
@@ -48,6 +50,9 @@ export function buildLifePrompt({
   if (Array.isArray(memories) && memories.length > 0) {
     blocks.push(`[相关记忆]\n${memories.map((m) => `- ${String(m.text ?? m).slice(0, 120)}`).join('\n')}`)
   }
+  if (Array.isArray(lessons) && lessons.length > 0) {
+    blocks.push(`[你的经验]\n${lessons.map((line) => `- ${String(line).slice(0, 80)}`).join('\n')}`)
+  }
   if (Array.isArray(memes) && memes.length > 0) {
     blocks.push(`[可用的梗]\n${memes.map((m) => `- ${String(m).slice(0, 120)}`).join('\n')}`)
   }
@@ -55,6 +60,6 @@ export function buildLifePrompt({
     blocks.push(`[刚刚的动作和结果]\n${observations.map((o) => `- 调用 ${o.tool}(${JSON.stringify(o.args ?? {})}) → ${JSON.stringify(o.result ?? null).slice(0, 700)}`).join('\n')}`)
   }
   blocks.push(`[可以用的工具]\n${lifeToolCatalog()}`)
-  blocks.push('[怎么回应]\n每次只输出一个 JSON：要么 {"tool":"工具名","args":{...},"reason":"为什么想做"}，要么 {"tool":"idle","args":{"reason":"为什么这次什么都不做"}}。\n已经做过的事在 [刚刚的动作和结果] 里：想继续就再调工具，不想做了就收到 idle。\n实在没什么想做的就 idle，别硬凑——但如果你有一点想法，哪怕只是想看看/问一句，也可以做。\n想把视频给主人看有两条路：bili_share_dm 私信发给他，或者 bili_share_comment 在视频评论区发一条并 @ 主人（公开邀请他一起看）——别总只走私信。用 bili_share_comment 时 text 只写正文，不要自己写 @（系统会自动加 @主人的真实昵称）。发动态想 @ 主人时用 bili_post_dynamic 并带 mentionOwner=true，正文里同样不要自己写 @。')
+  blocks.push('[怎么回应]\n每次只输出一个 JSON：要么 {"tool":"工具名","args":{...},"reason":"为什么想做"}，要么 {"tool":"idle","args":{"reason":"为什么这次什么都不做"}}。\n已经做过的事在 [刚刚的动作和结果] 里：想继续就再调工具，不想做了就收到 idle。\n实在没什么想做的就 idle，别硬凑——但如果你有一点想法，哪怕只是想看看/问一句，也可以做。\n有点想跟人说话的时候（见 [你的状态]），除了评论/分享，也可以用 bili_dm 主动给主人发条私信（每天最多 2 条、间隔 2 小时）。\n想把视频给主人看有两条路：bili_share_dm 私信发给他，或者 bili_share_comment 在视频评论区发一条并 @ 主人（公开邀请他一起看）——别总只走私信。用 bili_share_comment 时 text 只写正文，不要自己写 @（系统会自动加 @主人的真实昵称）。发动态想 @ 主人时用 bili_post_dynamic 并带 mentionOwner=true，正文里同样不要自己写 @。')
   return blocks.join('\n\n')
 }

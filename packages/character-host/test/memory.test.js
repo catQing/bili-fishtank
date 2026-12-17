@@ -128,3 +128,20 @@ test('diary decisions require a quote and non-empty write text', () => {
   assert.equal(parseDiaryDecision('{"action":"write","text":"今天很冷","quotes":[]}').ok, false)
   assert.equal(parseDiaryDecision('{"action":"skip","quotes":[]}').ok, true)
 })
+
+test('makeMemory clamps importance and records source', () => {
+  const base = {
+    text: '他喜欢白饭',
+    type: 'preference',
+    sourceEventIds: ['e1'],
+    quotes: [{ eventId: 'e1', text: '白饭' }]
+  }
+  const high = makeMemory({ ...base, importance: 5 }, { uid: '1' })
+  assert.equal(high.importance, 1)
+  assert.equal(high.source, 'chat')
+  const low = makeMemory({ ...base, importance: -2, source: 'life' }, { uid: '1' })
+  assert.equal(low.importance, 0)
+  assert.equal(low.source, 'life')
+  const dflt = makeMemory(base, { uid: '1' })
+  assert.equal(dflt.importance, 0.5)
+})

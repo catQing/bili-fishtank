@@ -15,6 +15,8 @@ import { postDynamic, removeDynamic } from './commands/dynamic.js'
 import { decideLike } from './commands/like.js'
 import { dealFavorite } from './commands/fav.js'
 import { modifyFollow } from './commands/follow.js'
+import { webSearch } from './commands/web-search.js'
+import { webRead } from './commands/web-read.js'
 import { readMsgfeed } from './commands/msgfeed.js'
 
 const USAGE = [
@@ -36,6 +38,8 @@ const USAGE = [
   '  like                            点赞 (--bvid --check --unlike --dry|--go)',
   '  fav                             收藏 (--aid --media --del --dry|--go)',
   '  follow                          关注 (--fid --unfollow --dry|--go)',
+  '  web-search                      联网搜索 (--q <关键词> --limit 1-10)',
+  '  web-read                        读网页正文 (--url <链接> --max-chars)',
   '',
   '通用选项:',
   '  --cookie-file <path>            凭据文件路径',
@@ -59,7 +63,9 @@ const COMMANDS = new Set([
   'dynamic',
   'like',
   'fav',
-  'follow'
+  'follow',
+  'web-search',
+  'web-read'
 ])
 
 const REQUIRED_FLAGS = {
@@ -111,6 +117,8 @@ function requiredError(command, flags, positional) {
     if (flags.rm) return hasValue(flags.id) ? null : 'dynamic --rm 需要 --id <dyn_id>'
     return hasValue(flags.text) ? null : 'dynamic 需要 --text'
   }
+  if (command === 'web-search') return hasValue(flags.q ?? flags.query) ? null : 'web-search 需要 --q <关键词>'
+  if (command === 'web-read') return hasValue(flags.url ?? positional[0]) ? null : 'web-read 需要 --url <链接>'
   const names = REQUIRED_FLAGS[command]
   if (!names) return null
   const missing = names.filter((name) => !hasValue(flags[name]))
@@ -347,6 +355,20 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
       dry: flags.dry,
       go: flags.go,
       cookie
+    }))
+    return 0
+  }
+  if (command === 'web-search') {
+    outputJson(io, await webSearch({
+      query: flags.q ?? flags.query,
+      limit: integerFlag(flags.limit) ?? 5
+    }))
+    return 0
+  }
+  if (command === 'web-read') {
+    outputJson(io, await webRead({
+      url: flags.url ?? positional[0],
+      maxChars: integerFlag(flags['max-chars']) ?? 2000
     }))
     return 0
   }

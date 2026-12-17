@@ -29,7 +29,7 @@ test('parseLifeToolDecision requires an idle reason and accepts done:true', () =
 
 test('lifeToolCatalog lists the core tools', () => {
   const text = lifeToolCatalog()
-  for (const name of ['bili_browse', 'bili_watch', 'bili_comment', 'bili_share_dm', 'bili_share_comment', 'idle', 'remember', 'plan_reminder']) {
+  for (const name of ['bili_browse', 'bili_watch', 'bili_comment', 'bili_share_dm', 'bili_share_comment', 'web_search', 'web_read', 'bili_dm', 'idle', 'remember', 'plan_reminder']) {
     assert.match(text, new RegExp(name))
   }
 })
@@ -88,12 +88,16 @@ test('buildLifePrompt includes status, quotas, tools and observations', () => {
     recentActions: [{ at: Date.parse('2026-12-16T09:00:00Z'), type: 'watch', detail: '《测试》' }],
     watched: { bvid: 'BV1Mr1ezGEva', title: '测试视频' },
     intentions: [{ what: '晚点跟主人说那个锤子视频' }],
+    lessons: ['旧视频别重复评论，先 bili_browse 挑 commented=false 的'],
     observations: [{ tool: 'bili_watch', args: { bvid: 'BV1' }, result: { ok: true, title: '测试视频' } }]
   })
   assert.match(prompt, /有点无聊/)
   assert.match(prompt, /评论 3\/200/)
   assert.match(prompt, /《测试视频》/)
   assert.match(prompt, /你之前打算做的/)
+  assert.match(prompt, /你的经验/)
+  assert.match(prompt, /旧视频别重复评论/)
+  assert.match(prompt, /bili_dm/)
   assert.match(prompt, /刚刚的动作和结果/)
   assert.match(prompt, /bili_browse/)
   assert.match(prompt, /idle/)

@@ -46,7 +46,7 @@ export const DEFAULT_CONFIG = {
   shareGapMs: 3600000,
   memoryEnabled: true,
   memoryExtractMs: 1800000,
-  memoryExtractUsers: 1,
+  memoryExtractUsers: 5,
   forgetMs: 86400000,
   maxActiveMemories: 2000,
   diaryEnabled: true,

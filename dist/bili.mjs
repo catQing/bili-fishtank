@@ -10693,6 +10693,135 @@ async function modifyFollow({ fid, follow = true, dry, go, cookie, fetchImpl = f
   return { ok: true, code: 0, message: "OK", requestId, data: { following: follow } };
 }
 
+// packages/bili-tools/src/commands/web-search.js
+var SEARCH_URL = "https://www.bing.com/search";
+var MAX_LIMIT = 10;
+var MAX_QUERY = 200;
+function decodeBingUrl(href) {
+  const raw = String(href ?? "").replace(/&amp;/g, "&");
+  try {
+    const url = new URL(raw, "https://www.bing.com");
+    if (/(^|\.)bing\.com$/i.test(url.hostname) && url.pathname.startsWith("/ck/a")) {
+      const u = url.searchParams.get("u") ?? "";
+      if (u.startsWith("a1")) {
+        const b64 = u.slice(2).replace(/-/g, "+").replace(/_/g, "/");
+        const pad = b64.length % 4 === 0 ? "" : "=".repeat(4 - b64.length % 4);
+        const decoded = Buffer.from(b64 + pad, "base64").toString("utf8");
+        if (/^https?:\/\//i.test(decoded)) return decoded;
+      }
+    }
+    if (/^https?:\/\//i.test(raw)) return raw;
+  } catch {
+  }
+  return null;
+}
+function stripTags(html) {
+  return String(html ?? "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
+function parseBingResults(html, { limit = 5 } = {}) {
+  const results = [];
+  const seen = /* @__PURE__ */ new Set();
+  const blocks = String(html ?? "").split(/<li[^>]*class="[^"]*b_algo[^"]*"[^>]*>/i).slice(1);
+  for (const block of blocks) {
+    if (results.length >= limit) break;
+    const head = block.match(/<h2[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+    if (!head) continue;
+    const url = decodeBingUrl(head[1]);
+    if (!url || seen.has(url)) continue;
+    const title = stripTags(head[2]);
+    if (title === "") continue;
+    const p = block.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+    const snippet = stripTags(p ? p[1] : "").slice(0, 160);
+    seen.add(url);
+    results.push({ title: title.slice(0, 120), url, snippet });
+  }
+  return results;
+}
+async function webSearch({ query, limit = 5, fetchImpl = fetch } = {}) {
+  const requestId = newRequestId();
+  const q = String(query ?? "").trim();
+  if (q === "") {
+    throw new BiliError("BAD_ARGUMENTS", "query \u4E0D\u80FD\u4E3A\u7A7A", { details: { field: "query" } });
+  }
+  if (q.length > MAX_QUERY) {
+    throw new BiliError("BAD_ARGUMENTS", `query \u4E0D\u80FD\u8D85\u8FC7 ${MAX_QUERY} \u5B57`, { details: { field: "query" } });
+  }
+  const n = Math.min(MAX_LIMIT, Math.max(1, Number(limit) || 5));
+  const url = `${SEARCH_URL}?q=${encodeURIComponent(q)}&setlang=zh-Hans&count=${n}`;
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      headers: {
+        "user-agent": UA,
+        accept: "text/html,application/xhtml+xml",
+        "accept-language": "zh-CN,zh;q=0.9,en;q=0.6"
+      },
+      signal: AbortSignal.timeout(15e3)
+    });
+  } catch (error) {
+    throw new BiliError("NETWORK", "\u641C\u7D22\u8BF7\u6C42\u5931\u8D25\uFF08\u7F51\u7EDC\u5F02\u5E38\u6216\u8D85\u65F6\uFF09", { retryable: true, cause: error });
+  }
+  if (response.status === 412 || response.status === 429) {
+    throw new BiliError("RISK_CONTROL", `HTTP ${response.status}`, { retryable: true });
+  }
+  if (!response.ok) {
+    throw new BiliError("HTTP_ERROR", `HTTP ${response.status}`, { retryable: response.status >= 500 });
+  }
+  const html = await response.text().catch(() => "");
+  const results = parseBingResults(html, { limit: n });
+  if (results.length === 0) {
+    const error = new BiliError("SEARCH_FAILED", "\u6CA1\u6709\u89E3\u6790\u5230\u641C\u7D22\u7ED3\u679C\uFF08\u53EF\u80FD\u88AB\u53CD\u722C\u62E6\u622A\u6216\u9875\u9762\u6539\u7248\uFF09");
+    error.requestId = requestId;
+    throw error;
+  }
+  return { ok: true, code: 0, message: "OK", requestId, data: { query: q, results } };
+}
+
+// packages/bili-tools/src/commands/web-read.js
+var READER_PREFIX = "https://r.jina.ai/";
+var MAX_CHARS = 6e3;
+async function webRead({ url, maxChars = 2e3, fetchImpl = fetch } = {}) {
+  const requestId = newRequestId();
+  let target;
+  try {
+    target = new URL(String(url ?? "").trim());
+  } catch {
+    throw new BiliError("BAD_ARGUMENTS", "url \u4E0D\u5408\u6CD5", { details: { field: "url" } });
+  }
+  if (!/^https?:$/.test(target.protocol)) {
+    throw new BiliError("BAD_ARGUMENTS", "url \u5FC5\u987B\u662F http/https \u94FE\u63A5", { details: { field: "url" } });
+  }
+  const limit = Math.min(MAX_CHARS, Math.max(200, Number(maxChars) || 2e3));
+  let response;
+  try {
+    response = await fetchImpl(`${READER_PREFIX}${target.href}`, {
+      headers: { "user-agent": UA, accept: "text/plain" },
+      signal: AbortSignal.timeout(2e4)
+    });
+  } catch (error) {
+    throw new BiliError("NETWORK", "\u8BFB\u53D6\u7F51\u9875\u5931\u8D25\uFF08\u7F51\u7EDC\u5F02\u5E38\u6216\u8D85\u65F6\uFF09", { retryable: true, cause: error });
+  }
+  if (response.status === 429) throw new BiliError("RISK_CONTROL", "HTTP 429", { retryable: true });
+  if (!response.ok) throw new BiliError("HTTP_ERROR", `HTTP ${response.status}`, { retryable: response.status >= 500 });
+  const raw = await response.text().catch(() => "");
+  const titleMatch = raw.match(/^Title:\s*(.+)$/m);
+  const marker = raw.indexOf("Markdown Content:");
+  const body = (marker >= 0 ? raw.slice(marker + "Markdown Content:".length) : raw).trim();
+  const text = body.slice(0, limit);
+  if (text === "") {
+    const error = new BiliError("EMPTY_CONTENT", "\u7F51\u9875\u6CA1\u6709\u53EF\u8BFB\u6B63\u6587");
+    error.requestId = requestId;
+    throw error;
+  }
+  return {
+    ok: true,
+    code: 0,
+    message: "OK",
+    requestId,
+    data: { url: target.href, title: titleMatch ? titleMatch[1].trim().slice(0, 120) : "", text }
+  };
+}
+
 // packages/bili-tools/src/commands/msgfeed.js
 var KINDS2 = /* @__PURE__ */ new Set(["at", "reply"]);
 var MAX_PS = 20;
@@ -10836,6 +10965,8 @@ var USAGE = [
   "  like                            \u70B9\u8D5E (--bvid --check --unlike --dry|--go)",
   "  fav                             \u6536\u85CF (--aid --media --del --dry|--go)",
   "  follow                          \u5173\u6CE8 (--fid --unfollow --dry|--go)",
+  "  web-search                      \u8054\u7F51\u641C\u7D22 (--q <\u5173\u952E\u8BCD> --limit 1-10)",
+  "  web-read                        \u8BFB\u7F51\u9875\u6B63\u6587 (--url <\u94FE\u63A5> --max-chars)",
   "",
   "\u901A\u7528\u9009\u9879:",
   "  --cookie-file <path>            \u51ED\u636E\u6587\u4EF6\u8DEF\u5F84",
@@ -10858,7 +10989,9 @@ var COMMANDS = /* @__PURE__ */ new Set([
   "dynamic",
   "like",
   "fav",
-  "follow"
+  "follow",
+  "web-search",
+  "web-read"
 ]);
 var REQUIRED_FLAGS = {
   thread: ["oid", "root"],
@@ -10906,6 +11039,8 @@ function requiredError(command, flags, positional) {
     if (flags.rm) return hasValue2(flags.id) ? null : "dynamic --rm \u9700\u8981 --id <dyn_id>";
     return hasValue2(flags.text) ? null : "dynamic \u9700\u8981 --text";
   }
+  if (command === "web-search") return hasValue2(flags.q ?? flags.query) ? null : "web-search \u9700\u8981 --q <\u5173\u952E\u8BCD>";
+  if (command === "web-read") return hasValue2(flags.url ?? positional[0]) ? null : "web-read \u9700\u8981 --url <\u94FE\u63A5>";
   const names = REQUIRED_FLAGS[command];
   if (!names) return null;
   const missing = names.filter((name) => !hasValue2(flags[name]));
@@ -11135,6 +11270,20 @@ ${USAGE}`);
       dry: flags.dry,
       go: flags.go,
       cookie
+    }));
+    return 0;
+  }
+  if (command === "web-search") {
+    outputJson(io, await webSearch({
+      query: flags.q ?? flags.query,
+      limit: integerFlag(flags.limit) ?? 5
+    }));
+    return 0;
+  }
+  if (command === "web-read") {
+    outputJson(io, await webRead({
+      url: flags.url ?? positional[0],
+      maxChars: integerFlag(flags["max-chars"]) ?? 2e3
     }));
     return 0;
   }

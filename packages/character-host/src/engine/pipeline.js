@@ -124,6 +124,18 @@ export async function processInbox({
       continue
     }
 
+    // 2026-12-18：记录最近互动（主人 + 别人；life loop 的 prompt 会带上，写动态时可以吐槽/念叨）
+    const interaction = {
+      at: now,
+      uid,
+      kind: event.target?.kind === 'dm' ? 'dm' : 'comment',
+      owner: classification.intent === 'owner',
+      sentiment: classification.sentiment,
+      their: String(event.payload?.text ?? '').slice(0, 160),
+      her: ''
+    }
+    state.life.recentInteractions = [...(state.life.recentInteractions ?? []), interaction].slice(-12)
+
     const isDm = event.target?.kind === 'dm'
     // 评论区里有人直接 @ 她 / 回复她（msgfeed 轮询进来的）：本人找上门，不受作息和随机门限制
     const direct = event.payload?.direct === true
@@ -316,19 +328,7 @@ export async function processInbox({
           logger(`[character-host] ${event.target?.kind ?? 'unknown'} 暂不支持主动回复`)
         }
       }
-      // 2026-12-18：记录最近互动（life loop 的 prompt 会带上，写动态时可以吐槽/念叨）
-      state.life.recentInteractions = [
-        ...(state.life.recentInteractions ?? []),
-        {
-          at: now,
-          uid,
-          kind: event.target?.kind === 'dm' ? 'dm' : 'comment',
-          owner: classification.intent === 'owner',
-          sentiment: classification.sentiment,
-          their: String(event.payload?.text ?? '').slice(0, 160),
-          her: String(assistantText ?? '').slice(0, 200)
-        }
-      ].slice(-12)
+      interaction.her = String(assistantText ?? '').slice(0, 220)
       if (assistantText && wikiMeme && typeof onMemeUsed === 'function') {
         const used = assistantText.includes(wikiMeme.term)
           || (wikiMeme.aliases ?? []).some((alias) => assistantText.includes(alias))

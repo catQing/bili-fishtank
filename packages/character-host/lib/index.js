@@ -1940,7 +1940,7 @@ export function apply(ctx, options = {}) {
         memes,
         mood: life.mood,
         moodCause: life.moodCause ?? '',
-        interactions: (life.recentInteractions ?? []).slice(-5)
+        interactions: (life.recentInteractions ?? []).slice(-8)
       }
       const result = await runLifeTurn({
         ask: async (prompt) => extractText(await promptTask(prompt)),

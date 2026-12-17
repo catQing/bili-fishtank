@@ -15,7 +15,8 @@ test('withVideoLink and withOwnerMention add stable prefixes', () => {
   assert.match(linked, /bilibili\.com\/video\/BV1Mr1ezGEva/)
   assert.equal(withOwnerMention('这个好看', '测试主人'), '@测试主人 这个好看')
   assert.equal(withOwnerMention('@测试主人 这个好看', '测试主人'), '@测试主人 这个好看')
-  assert.equal(withOwnerMention('@别人 x', '测试主人'), '@别人 x')
+  assert.equal(withOwnerMention('@别人 x', '测试主人'), '@测试主人 x')
+  assert.equal(withOwnerMention('@老大 快来', '清寒Nay'), '@清寒Nay 快来')
 })
 
 test('share prompt includes the video and JSON contract', () => {

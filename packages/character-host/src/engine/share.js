@@ -54,13 +54,16 @@ export function withVideoLink(text, bvid) {
 }
 
 export function withOwnerMention(text, ownerName) {
-  const value = String(text).trim()
+  const raw = String(text ?? '').trim()
   const name = String(ownerName ?? '').trim()
-  if (!name) return value
+  if (!name) return raw
+  // 2026-12-17：模型可能自己写「@老大」「@主人」之类的称呼——那不是真正的 B 站 @，
+  // 统一把开头的 @xxx 换成主人的真实昵称（B 站按昵称识别 @）。
+  const body = raw.replace(/^@[^\s@]{1,40}\s*/u, '').trim()
+  if (body === '') return raw.slice(0, 1000)
   const prefix = `@${name}`
-  if (value.startsWith(prefix + ' ') || value.startsWith(prefix + '\n')) return value
-  if (value.includes('@')) return value
-  return `${prefix} ${value}`.slice(0, 1000)
+  if (body.startsWith(prefix + ' ') || body.startsWith(prefix + '\n')) return body.slice(0, 1000)
+  return `${prefix} ${body}`.slice(0, 1000)
 }
 
 /** 分享草稿：分不分享由心情门决定，这里只解析文案/通道（JSON 或纯文本） */

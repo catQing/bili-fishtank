@@ -55,6 +55,6 @@ export function buildLifePrompt({
     blocks.push(`[刚刚的动作和结果]\n${observations.map((o) => `- 调用 ${o.tool}(${JSON.stringify(o.args ?? {})}) → ${JSON.stringify(o.result ?? null).slice(0, 700)}`).join('\n')}`)
   }
   blocks.push(`[可以用的工具]\n${lifeToolCatalog()}`)
-  blocks.push('[怎么回应]\n每次只输出一个 JSON：要么 {"tool":"工具名","args":{...},"reason":"为什么想做"}，要么 {"tool":"idle","args":{"reason":"为什么这次什么都不做"}}。\n已经做过的事在 [刚刚的动作和结果] 里：想继续就再调工具，不想做了就收到 idle。\n实在没什么想做的就 idle，别硬凑——但如果你有一点想法，哪怕只是想看看/问一句，也可以做。\n想把视频给主人看有两条路：bili_share_dm 私信发给他，或者 bili_share_comment 在视频评论区发一条并 @ 主人（公开邀请他一起看）——别总只走私信。')
+  blocks.push('[怎么回应]\n每次只输出一个 JSON：要么 {"tool":"工具名","args":{...},"reason":"为什么想做"}，要么 {"tool":"idle","args":{"reason":"为什么这次什么都不做"}}。\n已经做过的事在 [刚刚的动作和结果] 里：想继续就再调工具，不想做了就收到 idle。\n实在没什么想做的就 idle，别硬凑——但如果你有一点想法，哪怕只是想看看/问一句，也可以做。\n想把视频给主人看有两条路：bili_share_dm 私信发给他，或者 bili_share_comment 在视频评论区发一条并 @ 主人（公开邀请他一起看）——别总只走私信。用 bili_share_comment 时 text 只写正文，不要自己写 @（系统会自动加 @主人的真实昵称）。')
   return blocks.join('\n\n')
 }

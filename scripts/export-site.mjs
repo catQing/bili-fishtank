@@ -231,9 +231,23 @@ var b=document.getElementById('tbtn');var root=document.documentElement;
 function sync(){if(b)b.textContent=root.dataset.theme==='dark'?'☀️':'🌙'}
 sync();if(b)b.onclick=function(){root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('yx-theme',root.dataset.theme)}catch(e){}sync()};
 var bgs=${JSON.stringify(BG_FILES)};var l1=document.getElementById('hbg1'),l2=document.getElementById('hbg2');
-if(l1&&l2){var layers=[l1,l2],cur=0,idx=Math.floor(Math.random()*bgs.length);
-function show(n){layers[n].style.backgroundImage='url("media/bg/'+bgs[idx]+'.jpg")';layers[n].classList.add('on');layers[1-n].classList.remove('on');cur=n}
-show(0);setInterval(function(){var j;do{j=Math.floor(Math.random()*bgs.length)}while(j===idx&&bgs.length>1);idx=j;show(1-cur)},7000)}
+if(l1&&l2){
+  var layers=[l1,l2],cur=0,idx=Math.floor(Math.random()*bgs.length),SWITCH_MS=7000;
+  function bgurl(i){return 'media/bg/'+bgs[i]+'.jpg'}
+  function paint(n,i){layers[n].style.backgroundImage='url("'+bgurl(i)+'")';layers[n].classList.add('on');layers[1-n].classList.remove('on');cur=n}
+  function pick(){var j;do{j=Math.floor(Math.random()*bgs.length)}while(j===idx&&bgs.length>1);return j}
+  function preload(i,cb){var img=new Image();var done=false;function fin(ok){if(done)return;done=true;cb(ok)}
+    img.onload=function(){fin(true)};img.onerror=function(){fin(false)};img.src=bgurl(i);
+    if(img.complete&&img.naturalWidth>0)fin(true)}
+  function schedule(){
+    var next=pick(),ready=false,deadline=false,done=false;
+    function go(){if(done||!ready||!deadline)return;done=true;idx=next;paint(1-cur,idx);setTimeout(schedule,0)}
+    preload(next,function(ok){if(done)return;if(!ok){done=true;setTimeout(schedule,1500);return}ready=true;go()});
+    setTimeout(function(){deadline=true;go()},SWITCH_MS);
+  }
+  paint(0,idx);
+  schedule();
+}
 var t=document.getElementById('clk'),g=document.getElementById('greet');
 function tick(){var d=new Date(Date.now()+8*3600000);var hh=d.getUTCHours();if(t)t.textContent=String(hh).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');if(g)g.textContent=hh<6?'夜深了，早点休息!':hh<11?'早上好':hh<14?'中午好':hh<18?'下午好':hh<23?'晚上好':'夜深了，早点休息!'}
 tick();setInterval(tick,1000)

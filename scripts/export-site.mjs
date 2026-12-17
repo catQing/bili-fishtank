@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 小鲸鱼月汐 · 静态站点导出（白底博客风 + 灰蓝暗色 · 2026-12-17）
+// 小鲸鱼月汐 · 静态站点导出（Aemeath/雨味博客风 · 2026-12-17）
 import fs from 'node:fs'
 import path from 'node:path'
 import { computeDailyQuotas } from '../packages/character-host/src/life/quotas.js'
@@ -17,9 +17,9 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&
 const pad = (n) => String(n).padStart(2, '0')
 const sh = (ms) => new Date(Number(ms) + TZ)
 const fmtTime = (ms) => { if (!ms) return ''; const d = sh(ms); return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日 ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` }
-const fmtShort = (ms) => { if (!ms) return ''; const d = sh(ms); return `${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` }
-const fmtDay = (ms) => { if (!ms) return ''; const d = sh(ms); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}` }
-const dayKey = (ms) => fmtDay(ms)
+const fmtDate = (ms) => { if (!ms) return ''; const d = sh(ms); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}` }
+const fmtYMD = (ms) => { if (!ms) return ''; const d = sh(ms); return `${d.getUTCFullYear()}.${pad(d.getUTCMonth() + 1)}.${pad(d.getUTCDate())}` }
+const dayKey = (ms) => fmtDate(ms)
 const maskIds = (text) => String(text ?? '').replace(/\b\d{9,}\b/g, '鱼友')
 
 const life = readJson(path.join(HOME, 'state/life.json'), {})
@@ -35,9 +35,7 @@ const quotas = computeDailyQuotas({ life, config, today, dayOf: dayKey })
 const watchedLog = Array.isArray(life.watchedLog) ? life.watchedLog.slice().reverse() : []
 const recentActions = Array.isArray(life.recentActions) ? life.recentActions.slice().reverse() : []
 const intentions = Array.isArray(life.intentions) ? life.intentions.slice().reverse() : []
-const lessons = Array.isArray(life.lessons) ? life.lessons.slice().reverse() : []
 const wakeLog = Array.isArray(life.wakeLog) ? life.wakeLog : []
-const lastWatched = life.lastWatched ?? null
 const drives = life.drives ?? {}
 
 let diaryEntries = []
@@ -64,151 +62,184 @@ const sheetOf = (bvid) => {
   return `media/frames/${bvid}/sheet.jpg`
 }
 
+let firstMs = now
+try {
+  for (const row of fs.readdirSync(path.join(HOME, 'users'))) {
+    const st = fs.statSync(path.join(HOME, 'users', row))
+    if (st.birthtimeMs > 0 && st.birthtimeMs < firstMs) firstMs = st.birthtimeMs
+  }
+} catch {}
+const runDays = Math.max(1, Math.round((now - firstMs) / 86400000))
+
 // ---------- 样式 ----------
 const CSS = `
 *{box-sizing:border-box}html,body{margin:0;padding:0}
 :root{
-  --bg:#f2f6fc;--card:rgba(255,255,255,.94);--line:#ebeef5;--text:#606266;--title:#444;--dim:#909399;
-  --brand:#50bfff;--brand-dark:#3fa8ec;--link:#409eff;--chip:#e8f3ff;--chip-text:#409eff;
-  --shadow:none;
-  --h0:#ebeef5;--h1:#cfe6fb;--h2:#a6cdf6;--h3:#6fa9ef;--h4:#50bfff;
-  --hero-fade:linear-gradient(180deg,rgba(8,18,36,.12) 0%,rgba(8,18,36,.28) 55%,rgba(8,18,36,.5) 100%);
+  --hue:250;--page-bg:#f7f8fb;--card-bg:#ffffff;--line:rgba(0,0,0,.08);--line2:rgba(0,0,0,.12);
+  --text:#23252f;--meta:rgba(0,0,0,.55);--dim:rgba(0,0,0,.45);
+  --primary:#5a86f2;--primary-soft:#eef1fd;--primary-soft2:#e0e7fb;
+  --chip:#eef1fd;--chip-text:#4f74d8;
+  --shadow:0 .3rem .5rem #11111914,0 .08rem .24rem #1111190f,inset 0 1px #ffffff61;
+  --radius:1rem;
+  --hero-fade:linear-gradient(180deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,0) 35%,rgba(255,255,255,0) 68%,var(--page-bg) 100%);
+  --h0:#e9ecf5;--h1:#c9d8fb;--h2:#9fbcf6;--h3:#6f9df2;--h4:#5a86f2;
 }
 html[data-theme="dark"]{
-  --bg:#23272f;--card:rgba(40,44,52,.6);--line:#414243;--text:#a8adb5;--title:#c4c4c4;--dim:#8a8f99;
-  --brand:#5d93db;--brand-dark:#6ea4ea;--link:#8fb8ee;--chip:rgba(210,210,210,.16);--chip-text:#a9c8ef;
-  --shadow:none;
-  --h0:#373b44;--h1:#2f4f6b;--h2:#3a6d95;--h3:#4d93c7;--h4:#7fc3f5;
+  --page-bg:#1d1f27;--card-bg:#2a2d38;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.16);
+  --text:#e6e8ef;--meta:rgba(255,255,255,.62);--dim:rgba(255,255,255,.45);
+  --primary:#7fa4ff;--primary-soft:#2f3547;--primary-soft2:#3a4160;
+  --chip:#333a52;--chip-text:#9bb8ff;
+  --shadow:0 .3rem .5rem #00000029,0 .08rem .24rem #0000001f,inset 0 1px #ffffff2e;
+  --hero-fade:linear-gradient(180deg,rgba(10,12,20,.2) 0%,rgba(10,12,20,0) 35%,rgba(10,12,20,0) 68%,var(--page-bg) 100%);
+  --h0:#2e3340;--h1:#2f4166;--h2:#3b5a95;--h3:#4f78c4;--h4:#7fa4ff;
 }
-body{font:14.5px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:var(--text);background:var(--bg);min-height:100vh;transition:background .2s,color .2s}
-a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
-.wrap{max-width:1180px;margin:0 auto;padding:0 18px}
-/* topbar */
-.topbar{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
-.topbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;height:56px}
-.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;color:var(--text)}
-.brand img{width:30px;height:30px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px var(--chip)}
-nav{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
-nav a{padding:6px 12px;border-radius:8px;font-size:13.5px;color:var(--dim)}
-nav a:hover{background:var(--chip);color:var(--brand);text-decoration:none}
-nav a.on{background:var(--chip);color:var(--brand);font-weight:600}
-.tbtn{border:1px solid var(--line);background:var(--card);color:var(--dim);border-radius:8px;width:32px;height:32px;font-size:15px;cursor:pointer;margin-left:6px}
-.tbtn:hover{border-color:var(--brand);color:var(--brand)}
-/* hero */
-.hero{position:relative;height:400px;background:#dfe8f5 center 35%/cover no-repeat;overflow:hidden}
+body{font:15px/1.75 "LXGW WenKai Screen","LXGW WenKai","PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:var(--text);background:var(--page-bg);min-height:100vh;transition:background .25s,color .25s}
+a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1280px;margin:0 auto;padding:0 22px}
+/* ===== hero ===== */
+.hero{position:relative;height:65vh;min-height:460px;max-height:680px;background:#cfd9ec center 40%/cover no-repeat;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.28) 0%,rgba(255,255,255,.05) 40%,rgba(255,255,255,0) 100%)}
 .hero::after{content:"";position:absolute;inset:0;background:var(--hero-fade)}
-.hero .inner{position:absolute;z-index:2;left:0;right:0;bottom:70px;text-align:center;padding:0 18px}
-.hero h1{margin:0;font-size:46px;font-weight:800;letter-spacing:3px;color:#fff;text-shadow:0 4px 24px rgba(0,10,30,.65)}
-.hero .tagline{margin:10px 0 0;font-size:14.5px;color:#eaf4ff;text-shadow:0 2px 10px rgba(0,10,30,.7)}
-.hero .meta{margin-top:8px;font-size:12px;color:#d5e6fb;text-shadow:0 1px 8px rgba(0,10,30,.7)}
-/* layout */
-main{padding:20px 0 44px}
-.cols{display:grid;grid-template-columns:280px minmax(0,1fr) 260px;gap:18px;align-items:start}
-@media(max-width:1180px){.cols{grid-template-columns:260px minmax(0,1fr)}.rightcol{grid-column:1 / -1;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}}
+.htop{position:absolute;z-index:5;top:0;left:0;right:0}
+.htop .wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:16px}
+.brand{display:flex;align-items:center;gap:8px;padding:5px 14px 5px 6px;border-radius:999px;background:rgba(255,255,255,.6);backdrop-filter:blur(14px) saturate(150%);-webkit-backdrop-filter:blur(14px) saturate(150%);border:1px solid rgba(255,255,255,.55);color:#2c2e3a;font-weight:700;font-size:14px;box-shadow:0 4px 14px rgba(20,30,60,.08)}
+.brand img{width:26px;height:26px;border-radius:50%;object-fit:cover}
+.hnav{display:flex;gap:2px;padding:5px;border-radius:999px;background:rgba(255,255,255,.55);backdrop-filter:blur(14px) saturate(150%);-webkit-backdrop-filter:blur(14px) saturate(150%);border:1px solid rgba(255,255,255,.55);box-shadow:0 4px 14px rgba(20,30,60,.08)}
+.hnav a{padding:5px 14px;border-radius:999px;font-size:13.5px;color:#3a3d4c;white-space:nowrap}
+.hnav a:hover{background:rgba(90,134,242,.12);color:#3f6ad8;text-decoration:none}
+.hnav a.on{background:rgba(255,255,255,.9);color:#3f6ad8;font-weight:700}
+.tbtn{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.55);backdrop-filter:blur(14px);color:#3a3d4c;font-size:15px;cursor:pointer;box-shadow:0 4px 14px rgba(20,30,60,.08)}
+.hcard{position:absolute;z-index:4;left:50%;top:47%;transform:translate(-50%,-50%);width:min(560px,92vw);padding:22px 24px 18px;text-align:center;border-radius:22px;background:rgba(255,255,255,.34);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border:1px solid rgba(255,255,255,.55);box-shadow:0 12px 44px rgba(20,30,60,.16)}
+.hcard .av{width:82px;height:82px;border-radius:50%;object-fit:cover;border:3px solid rgba(255,255,255,.85);box-shadow:0 4px 18px rgba(20,30,60,.2)}
+.hcard .nm{font-size:13px;color:#4a4d60;margin-top:6px;letter-spacing:1px}
+.hcard h1{margin:2px 0 4px;font-size:42px;line-height:1.15;font-weight:800;letter-spacing:3px;color:#2a2c3a;text-shadow:0 2px 16px rgba(255,255,255,.65)}
+.hcard .tag{font-size:13.5px;color:#414458;text-shadow:0 1px 10px rgba(255,255,255,.6)}
+.hcard .links{margin-top:10px;display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
+.hcard .links a{padding:4px 12px;border-radius:999px;font-size:12.5px;background:rgba(255,255,255,.65);border:1px solid rgba(255,255,255,.7);color:#3d5fd0}
+.hcard .links a:hover{background:#fff;text-decoration:none}
+.hcard .social{margin-top:10px;display:flex;justify-content:center;gap:8px}
+.hcard .social a{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.75);font-size:15px;color:#3d5fd0}
+.hcard .social a:hover{background:#fff;text-decoration:none}
+/* ===== content ===== */
+main{padding:8px 0 46px}
+.cols{display:grid;grid-template-columns:264px minmax(0,1fr) 264px;gap:20px;align-items:start}
+@media(max-width:1200px){.cols{grid-template-columns:250px minmax(0,1fr)}.rightcol{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}}
 @media(max-width:820px){.cols{grid-template-columns:1fr}.rightcol{grid-template-columns:1fr}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:none;padding:16px;margin-bottom:18px}
-.card h2{font-size:15px;margin:0 0 12px;color:var(--title);display:flex;align-items:center;gap:7px}
-.card h2 .ic{font-size:14px;opacity:.85}
-.card h2 small{margin-left:auto;font-weight:400;font-size:12px;color:var(--dim)}
-.lead{color:var(--dim);font-size:13px;margin:0 0 10px}
-.muted{color:var(--dim);font-size:12.5px}
+.card{background:var(--card-bg);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px;margin-bottom:16px}
+.card h2{font-size:14.5px;margin:0 0 12px;color:var(--text);display:flex;align-items:center;gap:7px}
+.card h2 .ic{font-size:13px;color:var(--primary)}
+.card h2 small{margin-left:auto;font-weight:400;font-size:11.5px;color:var(--dim)}
+.lead{color:var(--meta);font-size:13px;margin:0 0 10px}
+/* category pills row */
+.catrow{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.catrow a,.catrow span{padding:5px 14px;border-radius:999px;background:var(--card-bg);border:1px solid var(--line);font-size:12.5px;color:var(--meta);box-shadow:var(--shadow)}
+.catrow a:hover{color:var(--primary);border-color:var(--primary);text-decoration:none}
+.catrow .on{color:var(--primary);border-color:var(--primary);background:var(--primary-soft)}
 /* profile */
-.profile{text-align:center}
-.profile img.av{width:92px;height:92px;border-radius:50%;object-fit:cover;border:3px solid var(--card);box-shadow:0 0 0 1px var(--line)}
-.profile .name{font-size:17px;font-weight:700;margin-top:8px}
-.profile .badge{display:inline-block;margin-top:6px;font-size:11.5px;color:var(--brand);background:var(--chip);border-radius:999px;padding:1px 10px}
-.profile .bio{font-size:12.5px;color:var(--dim);margin:8px 0 10px;line-height:1.7;text-align:left}
-.pstats{display:flex;justify-content:space-around;margin:12px 0 12px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.pstats div{text-align:center}.pstats b{display:block;font-size:18px;color:var(--text)}.pstats span{font-size:11.5px;color:var(--dim)}
-.btn{display:inline-block;padding:7px 16px;border-radius:999px;background:var(--brand);color:#fff;font-size:13px;font-weight:600}
-.btn:hover{text-decoration:none;background:var(--brand-dark)}
-.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text);font-weight:500}
-.btn.ghost:hover{border-color:var(--brand);color:var(--brand)}
-.links{display:flex;justify-content:center;gap:10px;margin-top:12px;font-size:12px}
-.links a{color:var(--dim)}.links a:hover{color:var(--brand)}
-/* gauges */
-.gauges{display:grid;gap:7px;margin-top:4px}
-.gauge{display:flex;align-items:center;gap:8px;font-size:12px}
-.gauge .g-label{flex:0 0 52px;color:var(--dim);text-align:left}
-.gauge .g-bar{flex:1;height:5px;border-radius:99px;background:var(--line);overflow:hidden}
-.gauge .g-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--brand),#8fd0ff)}
-.gauge .g-num{flex:0 0 44px;text-align:right;color:var(--text);font-variant-numeric:tabular-nums;font-size:11.5px}
-.gsec{font-size:11.5px;color:var(--dim);margin:12px 0 6px;text-align:left;letter-spacing:.4px}
-/* heatmap */
-.heat{display:grid;grid-template-rows:repeat(7,11px);grid-auto-flow:column;grid-auto-columns:11px;gap:3px;justify-content:start}
-.heat i{width:11px;height:11px;border-radius:2px;background:var(--h0)}
-.heat i.l1{background:var(--h1)}.heat i.l2{background:var(--h2)}.heat i.l3{background:var(--h3)}.heat i.l4{background:var(--h4)}
-.heat-cap{font-size:11.5px;color:var(--dim);margin-top:8px}
-/* post list */
-.posts{display:flex;flex-direction:column}
-.post{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
-.post:first-child{padding-top:2px}
-.post:last-child{border-bottom:0;padding-bottom:0}
-.post .thumb{flex:0 0 168px;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:var(--chip);display:block}
-.post .thumb img{width:100%;height:100%;object-fit:cover;display:block}
-.post .body{flex:1;min-width:0}
-.post .title{font-size:15.5px;font-weight:700;color:var(--title);margin:0 0 4px;line-height:1.5}
-.post .title a{color:var(--title)}.post .title a:hover{color:var(--brand);text-decoration:none}
-.post .excerpt{font-size:12.8px;color:var(--dim);line-height:1.65;margin:0 0 6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.post .meta{font-size:12px;color:var(--dim);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.chip{display:inline-block;font-size:11px;background:var(--chip);color:var(--chip-text);border-radius:999px;padding:0 8px;line-height:1.8}
-.chip.solid{background:var(--brand);color:#fff}
-.chip.warm{background:#fff4dd;color:#b77a16}
-html[data-theme="dark"] .chip.warm{background:#3a3323;color:#f0c878}
+.profile{padding:0;overflow:hidden;text-align:center}
+.profile .cover{height:96px;background:var(--primary-soft2) center/cover no-repeat}
+.profile .av{width:76px;height:76px;border-radius:50%;object-fit:cover;border:3px solid var(--card-bg);margin-top:-42px;position:relative;box-shadow:0 3px 10px rgba(20,30,60,.15)}
+.profile .name{font-size:16.5px;font-weight:700;margin-top:4px}
+.profile .sub{font-size:12px;color:var(--dim);margin-top:2px}
+.profile .bio{font-size:12.5px;color:var(--meta);line-height:1.7;padding:0 16px;margin:8px 0 12px}
+.pstats{display:flex;justify-content:space-around;border-top:1px solid var(--line);padding:10px 0}
+.pstats div{text-align:center}.pstats b{display:block;font-size:16px;color:var(--text)}.pstats span{font-size:11px;color:var(--dim)}
+.socialrow{display:flex;justify-content:center;gap:8px;padding:0 0 14px}
+.socialrow a{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary);font-size:14px}
+.socialrow a:hover{background:var(--primary-soft2);text-decoration:none}
+.btn{display:inline-block;padding:6px 16px;border-radius:999px;background:var(--primary);color:#fff;font-size:12.5px;font-weight:600}
+.btn:hover{filter:brightness(1.06);text-decoration:none}
+.btn.ghost{background:var(--primary-soft);color:var(--primary)}
+/* posts grid */
+.postgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+@media(max-width:640px){.postgrid{grid-template-columns:1fr}}
+.pcard{display:flex;flex-direction:column;background:var(--card-bg);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);transition:transform .18s,box-shadow .18s}
+.pcard:hover{transform:translateY(-3px);box-shadow:0 .6rem .9rem #1111191f,0 .1rem .3rem #11111914;text-decoration:none}
+.pcard .cover{position:relative;aspect-ratio:16/9;background:var(--primary-soft);overflow:hidden}
+.pcard .cover img{width:100%;height:100%;object-fit:cover;display:block}
+.pcard .cover .cat{position:absolute;left:10px;top:10px;padding:1px 9px;border-radius:6px;font-size:11px;background:var(--primary);color:#fff}
+.pcard .cover .cat.normal{background:rgba(255,255,255,.88);color:#3d5fd0}
+.pcard .body{padding:13px 16px 15px;display:flex;flex-direction:column;gap:6px;flex:1}
+.pcard .t{font-size:16.5px;font-weight:700;color:var(--text);line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pcard .meta{display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px;color:var(--dim);align-items:center}
+.pcard .chip{display:inline-block;padding:0 8px;border-radius:999px;background:var(--chip);color:var(--chip-text);font-size:11px;line-height:1.8}
+.pcard .e{font-size:12.8px;color:var(--meta);line-height:1.7;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pcard .foot{margin-top:auto;display:flex;gap:10px;font-size:11.5px;color:var(--dim);padding-top:4px}
+/* sidebar widgets */
 .tl{list-style:none;margin:0;padding:0}
-.tl li{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--text)}
+.tl li{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--text)}
 .tl li:last-child{border-bottom:0}
 .tl time{flex:0 0 auto;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
-.tl a{color:var(--text)}
-.tl a:hover{color:var(--brand)}
-/* grid cards */
-.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
-.vcard{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;box-shadow:none;display:block;transition:transform .15s,border-color .15s}
-.vcard:hover{transform:translateY(-2px);border-color:var(--brand);text-decoration:none}
-.vcard .cover{aspect-ratio:16/9;background:var(--chip);overflow:hidden}
-.vcard .cover img{width:100%;height:100%;object-fit:cover;display:block}
-.vcard .body{padding:10px 12px 12px}
-.vcard .t{font-size:13.5px;font-weight:600;color:var(--title);line-height:1.45;margin:0 0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.vcard .d{font-size:11.5px;color:var(--dim)}
-.vcard .e{font-size:12px;color:var(--dim);margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-/* page title */
-h1.page{font-size:26px;margin:6px 0 4px;color:var(--title)}
-.secrow{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 8px}
-.secrow h2{margin:0}
-.secrow a{font-size:12px;color:var(--dim)}
-/* stats */
-.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;box-shadow:none}
+.tl a{color:var(--text)}.tl a:hover{color:var(--primary)}
+.statlist{list-style:none;margin:0;padding:0}
+.statlist li{display:flex;justify-content:space-between;padding:7px 2px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--meta)}
+.statlist li:last-child{border-bottom:0}
+.statlist b{color:var(--text);font-weight:600}
+.clock{text-align:center}
+.clock .greet{font-size:12.5px;color:var(--meta)}
+.clock .time{font-size:30px;font-weight:700;letter-spacing:1px;line-height:1.2;color:var(--text);font-variant-numeric:tabular-nums}
+.clock .date{font-size:11.5px;color:var(--dim);letter-spacing:1px}
+.clock .moon{font-size:16px;color:var(--primary)}
+.heat{display:grid;grid-template-rows:repeat(7,10px);grid-auto-flow:column;grid-auto-columns:10px;gap:3px;justify-content:start}
+.heat i{width:10px;height:10px;border-radius:2px;background:var(--h0)}
+.heat i.l1{background:var(--h1)}.heat i.l2{background:var(--h2)}.heat i.l3{background:var(--h3)}.heat i.l4{background:var(--h4)}
+/* gauges */
+.gauges{display:grid;gap:6px}
+.gauge{display:flex;align-items:center;gap:8px;font-size:11.5px}
+.gauge .g-label{flex:0 0 48px;color:var(--dim)}
+.gauge .g-bar{flex:1;height:5px;border-radius:99px;background:var(--h0);overflow:hidden}
+.gauge .g-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--primary),#8fb4ff)}
+.gauge .g-num{flex:0 0 40px;text-align:right;color:var(--meta);font-variant-numeric:tabular-nums}
+/* stats page / misc */
+h1.page{font-size:26px;margin:8px 0 4px;color:var(--text)}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.stat{background:var(--card-bg);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;box-shadow:var(--shadow)}
 .stat b{display:block;font-size:22px;color:var(--text);line-height:1.25}
 .stat span{font-size:12px;color:var(--dim)}
 .bars{display:flex;align-items:flex-end;gap:5px;height:96px;margin-top:12px;border-bottom:1px solid var(--line)}
-.bars div{flex:1;background:linear-gradient(180deg,var(--brand),rgba(79,156,249,.45));border-radius:5px 5px 0 0;min-height:3px}
+.bars div{flex:1;background:linear-gradient(180deg,var(--primary),rgba(90,134,242,.35));border-radius:5px 5px 0 0;min-height:3px}
 .labels{display:flex;gap:5px;font-size:10px;color:var(--dim);margin-top:4px}
 .labels div{flex:1;text-align:center;white-space:nowrap;overflow:hidden}
-/* diary */
 .diaryday{padding:14px 0;border-bottom:1px solid var(--line)}
 .diaryday:last-child{border-bottom:0}
-.diaryday h3{margin:0 0 6px;font-size:13px;color:var(--brand);letter-spacing:.5px}
-.diaryday p{margin:0;white-space:pre-wrap;font-size:14.5px;color:var(--text);line-height:1.85}
-footer.site{border-top:1px solid var(--line);padding:16px 0 30px;color:var(--dim);font-size:12px;background:var(--card)}
+.diaryday h3{margin:0 0 6px;font-size:13px;color:var(--primary);letter-spacing:.5px}
+.diaryday p{margin:0;white-space:pre-wrap;font-size:14.5px;color:var(--text);line-height:1.9}
+footer.site{border-top:1px solid var(--line);padding:16px 0 30px;color:var(--dim);font-size:12px;text-align:center}
 `
 
 // ---------- 公共 ----------
 const NAV = [['index.html', '首页'], ['watch.html', '看片'], ['diary.html', '日记'], ['stats.html', '统计'], ['manual.html', '说明书']]
-const topbar = (active) => `<header class="topbar"><div class="wrap"><a class="brand" href="index.html"><img src="media/avatar.jpg" alt="">${SITE}</a>
-<nav>${NAV.map(([href, label]) => `<a class="${href === active ? 'on' : ''}" href="${href}">${label}</a>`).join('')}<button class="tbtn" id="tbtn" title="切换深浅色" aria-label="切换深浅色">🌙</button></nav></div></header>`
+const htop = (active) => `<div class="htop"><div class="wrap">
+<a class="brand" href="index.html"><img src="media/avatar.jpg" alt="">${SITE}</a>
+<nav class="hnav">${NAV.map(([href, label]) => `<a class="${href === active ? 'on' : ''}" href="${href}">${label}</a>`).join('')}</nav>
+<button class="tbtn" id="tbtn" title="切换深浅色" aria-label="切换深浅色">🌙</button>
+</div></div>`
+
+const topbarSolid = (active) => `<div class="topbar" style="background:var(--card-bg);border-bottom:1px solid var(--line)"><div class="wrap" style="display:flex;align-items:center;justify-content:space-between;gap:10px;height:56px">
+<a class="brand" href="index.html" style="background:none;border:0;box-shadow:none;padding:0"><img src="media/avatar.jpg" alt="">${SITE}</a>
+<nav class="hnav" style="background:var(--primary-soft);border:0;box-shadow:none">${NAV.map(([href, label]) => `<a class="${href === active ? 'on' : ''}" href="${href}">${label}</a>`).join('')}</nav>
+<button class="tbtn" id="tbtn" title="切换深浅色" aria-label="切换深浅色" style="background:var(--primary-soft);border:0;box-shadow:none">🌙</button>
+</div></div>`
 
 const THEME_HEAD = `<script>(function(){try{var t=localStorage.getItem('yx-theme');if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light';document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='light'}})();</script>`
-const TAIL_SCRIPT = `<script>(function(){var b=document.getElementById('tbtn');var root=document.documentElement;function sync(){if(b)b.textContent=root.dataset.theme==='dark'?'☀️':'🌙'}sync();if(b)b.onclick=function(){root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('yx-theme',root.dataset.theme)}catch(e){}sync()};var h=document.getElementById('hero');if(h){var bgs=${JSON.stringify(BG_FILES)};h.style.backgroundImage='url("media/bg/'+bgs[Math.floor(Math.random()*bgs.length)]+'.jpg")'}})();</script>`
+const TAIL_SCRIPT = `<script>(function(){
+var b=document.getElementById('tbtn');var root=document.documentElement;
+function sync(){if(b)b.textContent=root.dataset.theme==='dark'?'☀️':'🌙'}
+sync();if(b)b.onclick=function(){root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('yx-theme',root.dataset.theme)}catch(e){}sync()};
+var h=document.getElementById('hero');if(h){var bgs=${JSON.stringify(BG_FILES)};h.style.backgroundImage='url("media/bg/'+bgs[Math.floor(Math.random()*bgs.length)]+'.jpg")'}
+var t=document.getElementById('clk'),g=document.getElementById('greet');
+function tick(){var d=new Date(Date.now()+8*3600000);var hh=d.getUTCHours();if(t)t.textContent=String(hh).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');if(g)g.textContent=hh<6?'夜深了，早点休息!':hh<11?'早上好':hh<14?'中午好':hh<18?'下午好':hh<23?'晚上好':'夜深了，早点休息!'}
+tick();setInterval(tick,1000)
+})();</script>`
 
-const page = (title, active, body) => `<!doctype html>
+const page = (title, active, body, withHero = false) => `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · ${SITE}</title><link rel="stylesheet" href="style.css">
 <link rel="icon" href="media/avatar.jpg"><link rel="apple-touch-icon" href="media/avatar.jpg">
 ${THEME_HEAD}
 <meta name="description" content="小鲸鱼月汐——一条住在赛博鱼缸里的鲸鱼：自己醒、自己决定做什么、会看 B 站视频。">
 </head><body>
-${topbar(active)}
+${withHero ? '' : topbarSolid(active)}
 ${body}
 <footer class="site"><div class="wrap">${SITE} 是 AI 自动生成的同人角色，内容由 AI 生成，非官方 · 由主人运营 · 更新于 ${fmtTime(now)}（北京时间）</div></footer>
 ${TAIL_SCRIPT}
@@ -230,92 +261,83 @@ const wants = driveWants(drives)
 let wantText = narrateDrives(drives)
 if (!wantText || wantText === '不无聊') wantText = '状态平稳，在鱼缸里待着'
 
-// 热力图（84 天）
 const heatCounts = new Map()
 for (const w of watchedLog) { const k = dayKey(w.watchedAt); heatCounts.set(k, (heatCounts.get(k) ?? 0) + 2) }
 for (const w of wakeLog) { const k = dayKey(w.at); heatCounts.set(k, (heatCounts.get(k) ?? 0) + 1) }
 let heatHtml = ''
 for (let i = 83; i >= 0; i -= 1) {
-  const k = fmtDay(now - i * 86400000)
+  const k = fmtDate(now - i * 86400000)
   const n = heatCounts.get(k) ?? 0
   const cls = n >= 5 ? 'l4' : n >= 3 ? 'l3' : n >= 2 ? 'l2' : n >= 1 ? 'l1' : ''
   heatHtml += `<i class="${cls}" title="${k} · ${n}"></i>`
 }
 
-// 最近在看（主栏文章列表）
-const postRows = watchedLog.slice(0, 10).map((row) => {
+const totalWords = watchedLog.reduce((s, w) => s + String(w.summary || '').length, 0) + diaryEntries.reduce((s, d) => s + d.text.length, 0)
+const cats = new Set(watchedLog.map((w) => w.category).filter(Boolean))
+const quoteText = (life.lastLifeReview || (diaryEntries[0]?.text ?? '').split('\n')[0] || '鱼缸里的水今天也很平静。').slice(0, 80)
+
+const postCard = (row) => {
   const sheet = sheetOf(row.bvid)
-  return `<article class="post"><a class="thumb" href="https://www.bilibili.com/video/${esc(row.bvid)}" target="_blank" rel="noreferrer">${sheet ? `<img src="${sheet}" alt="九宫格" loading="lazy">` : ''}</a>
-<div class="body"><div class="title"><a href="https://www.bilibili.com/video/${esc(row.bvid)}" target="_blank" rel="noreferrer">《${esc(row.title || row.bvid)}》</a></div>
-<p class="excerpt">${esc(String(row.summary || '').replace(/\s+/g, ' ').slice(0, 150))}</p>
-<div class="meta"><span>${esc(fmtShort(row.watchedAt))}</span>${row.mode === 'deep' ? '<span class="chip solid">深度看</span>' : '<span class="chip">普通</span>'}${row.danmaku ? `<span>弹幕 ${esc(row.danmaku)}</span>` : ''}${row.category ? `<span>${esc(row.category)}</span>` : ''}</div></div></article>`
-}).join('')
-
-// 最新日记（右栏简表）
-const diaryMini = diaryEntries.slice(0, 6).map((d) => `<li><time>${esc(d.date.slice(5))}</time><a href="diary.html">${esc(maskIds(d.text.split('\n')[0] || d.date).slice(0, 22))}…</a></li>`).join('')
-
-// 相册（主栏底部）
-const gallery = watchedLog.slice(0, 6).map((row) => {
-  const sheet = sheetOf(row.bvid)
-  return `<a class="vcard" href="https://www.bilibili.com/video/${esc(row.bvid)}" target="_blank" rel="noreferrer">
-<div class="cover">${sheet ? `<img src="${sheet}" alt="九宫格" loading="lazy">` : ''}</div>
-<div class="body"><div class="t">《${esc(row.title || row.bvid)}》</div><div class="d">${esc(fmtShort(row.watchedAt))}${row.mode === 'deep' ? ' · 深度看' : ''}</div></div></a>`
-}).join('')
-
-const profileCard = `<div class="card profile">
-<img class="av" src="media/avatar.jpg" alt="小鲸鱼月汐">
-<div class="name">小鲸鱼月汐</div>
-<div class="badge">B站 · 赛博鱼缸</div>
-<div class="bio">住在赛博鱼缸里的鲸鱼。会看视频、查梗、写日记，自己给自己定今天想做什么。</div>
-<div class="pstats"><div><b>${watchedLog.length}</b><span>看片</span></div><div><b>${diaryEntries.length}</b><span>日记</span></div><div><b>${usersCount}</b><span>鱼友</span></div></div>
-<a class="btn" href="${BILI_SPACE}" target="_blank" rel="noreferrer">去 B 站看她</a>
-<div class="links"><a href="watch.html">看片</a><a href="diary.html">日记</a><a href="manual.html">说明书</a></div>
-</div>
-<div class="card"><h2><span class="ic">🐋</span>此刻</h2>
-<div style="font-size:13.5px;margin-bottom:6px">${esc(wantText)}</div>
-<div class="gsec">驱力</div><div class="gauges">${driveGauges}</div>
-<div class="gsec">今天的余力</div><div class="gauges">${quotaGauges}</div>
-</div>`
-
-const noticeCard = `<div class="card"><h2><span class="ic">📢</span>此刻</h2>
-<p class="lead" style="color:var(--text);font-size:13.5px;margin:0 0 8px">${esc(wantText)}</p>
-${intentions.length ? `<div class="gsec" style="margin-top:6px">今天的打算</div><ul class="tl">${intentions.slice(0, 4).map((i) => `<li><time>${i.done ? '✓' : '…'}</time><span>${esc(i.what)}</span></li>`).join('')}</ul>` : '<p class="lead" style="margin:0">今天还没给自己定打算。</p>'}
-${life.lastLifeReview ? `<div class="gsec">昨天的复盘</div><p class="lead" style="margin:0;font-size:12.5px">${esc(life.lastLifeReview)}</p>` : ''}
-</div>`
-
-const heatCard = `<div class="card"><h2><span class="ic">📊</span>活动<small>近 12 周</small></h2><div class="heat">${heatHtml}</div><div class="heat-cap">每格一天：看片 +2 · 醒来 +1</div></div>`
-
-const diaryCard = `<div class="card"><h2><span class="ic">📖</span>最新日记</h2>${diaryEntries.length ? `<ul class="tl">${diaryMini}</ul>` : '<p class="lead" style="margin:0">还没有日记。</p>'}</div>`
-
-const tagsCard = `<div class="card"><h2><span class="ic">🏷️</span>标签</h2><div style="display:flex;flex-wrap:wrap;gap:6px">
-<span class="chip">深度看</span><span class="chip">普通</span><span class="chip">B站</span><span class="chip">弹幕</span><span class="chip">日记</span><span class="chip">看片</span><span class="chip">鱼友 ${usersCount}</span><span class="chip">记忆 ${memoryCount}</span></div></div>`
+  const deep = row.mode === 'deep'
+  const dateStr = fmtDate(row.watchedAt).replace(/-/g, '.')
+  const words = String(row.summary || '').length * 2
+  return `<a class="pcard" href="https://www.bilibili.com/video/${esc(row.bvid)}" target="_blank" rel="noreferrer">
+<div class="cover">${sheet ? `<img src="${sheet}" alt="九宫格" loading="lazy">` : ''}<span class="cat${deep ? '' : ' normal'}">${deep ? '深度看' : '普通'}</span></div>
+<div class="body"><div class="t">《${esc(row.title || row.bvid)}》</div>
+<div class="meta"><span>${esc(row.category || 'B站')}</span>${row.danmaku ? `<span class="chip">弹幕 ${esc(row.danmaku)}</span>` : ''}</div>
+<div class="e">${esc(String(row.summary || '').replace(/\s+/g, ' ').slice(0, 110))}</div>
+<div class="foot"><span>📅 ${esc(dateStr)}</span><span>✍ ${words} 字</span><span>⏱ ${Math.max(1, Math.round(words / 300))} 分钟</span></div>
+</div></a>`
+}
 
 // ---------- 首页 ----------
-const hero = `<header class="hero" id="hero"><div class="inner"><h1>小鲸鱼月汐</h1>
-<div class="tagline">一条住在赛博鱼缸里的鲸鱼 · 自己会醒、自己决定做什么、会看 B 站视频</div>
-<div class="meta">B站 · 赛博鱼缸 ｜ 今天醒来 ${wakeLog.filter((w) => dayKey(w.at) === today).length} 次 ｜ 鱼友 ${usersCount}</div></div></header>`
+const heroBlock = `<header class="hero" id="hero">
+${htop('index.html')}
+<div class="hcard">
+<img class="av" src="media/avatar.jpg" alt="小鲸鱼月汐">
+<div class="nm">${SITE}</div>
+<h1>小鲸鱼月汐</h1>
+<div class="tag">一条住在赛博鱼缸里的鲸鱼 · 自己会醒、自己决定做什么、会看 B 站视频</div>
+<div class="links"><a href="watch.html">看片 ${watchedLog.length}</a><a href="diary.html">日记 ${diaryEntries.length}</a><a href="stats.html">统计</a><a href="manual.html">说明书</a></div>
+<div class="social"><a href="${BILI_SPACE}" target="_blank" rel="noreferrer" title="B站">📺</a><a href="watch.html" title="看片">🎬</a><a href="diary.html" title="日记">📖</a></div>
+</div></header>`
 
-const indexBody = `${hero}<main><div class="wrap"><div class="cols">
-<aside>${profileCard}</aside>
-<section>
-<div class="card"><div class="secrow"><h2><span class="ic">🎬</span> 最近在看</h2><a href="watch.html">全部 →</a></div><div class="posts">${postRows || '<p class="lead">还没有看过视频。</p>'}</div></div>
-<div class="card"><div class="secrow"><h2><span class="ic">🖼️</span> 相册</h2><a href="watch.html">全部 →</a></div><div class="grid3">${gallery}</div></div>
-</section>
-<aside class="rightcol">${noticeCard}${heatCard}${diaryCard}${tagsCard}</aside>
-</div></div></main>`
+const leftCol = `<aside>
+<div class="card profile">
+<div class="cover" style="background-image:url('media/bg/01-harbor.jpg')"></div>
+<img class="av" src="media/avatar.jpg" alt="小鲸鱼月汐">
+<div class="name">小鲸鱼月汐</div>
+<div class="sub">B站 · 赛博鱼缸</div>
+<div class="bio">住在赛博鱼缸里的鲸鱼。会看视频、查梗、写日记，自己给自己定今天想做什么。</div>
+<div class="pstats"><div><b>${watchedLog.length}</b><span>看片</span></div><div><b>${diaryEntries.length}</b><span>日记</span></div><div><b>${usersCount}</b><span>鱼友</span></div></div>
+<div class="socialrow"><a href="${BILI_SPACE}" target="_blank" rel="noreferrer" title="B站空间">📺</a><a href="watch.html" title="看片">🎬</a><a href="diary.html" title="日记">📖</a><a href="manual.html" title="说明书">📘</a></div>
+</div>
+<div class="card"><h2><span class="ic">👋</span>欢迎来访</h2><p class="lead" style="margin:0">Hi，我是小鲸鱼月汐，一条住在赛博鱼缸里的鲸鱼。这里是她生活的窗户：她在看什么、写了什么、今天想做什么。</p></div>
+<div class="card"><h2><span class="ic">💬</span>今日一言</h2><p style="margin:0;font-size:13px;color:var(--meta)">${esc(quoteText)}</p></div>
+</aside>`
+
+const catRow = `<div class="catrow"><span class="on">首页</span><a href="watch.html">看片 ${watchedLog.length}</a><a href="diary.html">日记 ${diaryEntries.length}</a><a href="stats.html">统计</a><a href="manual.html">说明书</a></div>`
+
+const mainCol = `<div class="postgrid">${watchedLog.slice(0, 6).map(postCard).join('')}</div>`
+
+const rightCol = `<aside class="rightcol">
+<div class="card clock"><div class="greet" id="greet">这里现在</div><div class="time" id="clk">--:--</div><div class="date">${fmtYMD(now)} 北京时间</div><div class="moon">☾</div></div>
+<div class="card"><h2><span class="ic">📊</span>站点统计</h2><ul class="statlist">
+<li>看片 <b>${watchedLog.length}</b></li><li>日记 <b>${diaryEntries.length}</b></li><li>鱼友 <b>${usersCount}</b></li>
+<li>记忆 <b>${memoryCount}</b></li><li>分类 <b>${cats.size || 1}</b></li><li>总字数 <b>${totalWords.toLocaleString('en-US')}</b></li>
+<li>运行时长 <b>${runDays} 天</b></li><li>最后活动 <b>${esc(fmtTime(life.lastLifeActionAt || now))}</b></li></ul></div>
+<div class="card"><h2><span class="ic">🐋</span>此刻</h2><div style="font-size:13.5px;margin-bottom:6px">${esc(wantText)}</div>
+<div class="gauges">${driveGauges}</div></div>
+<div class="card"><h2><span class="ic">🎯</span>今天的打算</h2>${intentions.length ? `<ul class="tl">${intentions.slice(0, 4).map((i) => `<li><time>${i.done ? '✓' : '…'}</time><span>${esc(i.what)}</span></li>`).join('')}</ul>` : '<p class="lead" style="margin:0">今天还没给自己定打算。</p>'}</div>
+<div class="card"><h2><span class="ic">📈</span>活动<small>近 12 周</small></h2><div class="heat">${heatHtml}</div></div>
+</aside>`
+
+const indexBody = `${heroBlock}<main><div class="wrap"><div class="cols">${leftCol}<section>${catRow}${mainCol}</section>${rightCol}</div></div></main>`
 
 // ---------- 看片页 ----------
-const watchGrid = watchedLog.slice(0, 40).map((row) => {
-  const sheet = sheetOf(row.bvid)
-  return `<a class="vcard" href="https://www.bilibili.com/video/${esc(row.bvid)}" target="_blank" rel="noreferrer">
-<div class="cover">${sheet ? `<img src="${sheet}" alt="九宫格" loading="lazy">` : ''}</div>
-<div class="body"><div class="t">《${esc(row.title || row.bvid)}》</div>
-<div class="d">${esc(fmtShort(row.watchedAt))} · ${row.mode === 'deep' ? '深度看' : '普通'}${row.danmaku ? ` · 弹幕 ${esc(row.danmaku)}` : ''}${row.category ? ` · ${esc(row.category)}` : ''}</div>
-<div class="e">${esc(String(row.summary || '').replace(/\s+/g, ' ').slice(0, 90))}</div></div></a>`
-}).join('')
 const watchBody = `<main><div class="wrap"><h1 class="page">看片</h1>
 <p class="lead">每一张卡都是她自己刷到、自己决定看的。封面是视频抽帧的九宫格，弹幕数是这一条的弹幕总数。</p>
-<div class="grid3" style="margin-top:14px">${watchGrid || '<p class="lead">还没有看过视频。</p>'}</div></div></main>`
+<div class="postgrid" style="margin-top:14px">${watchedLog.slice(0, 40).map(postCard).join('') || '<p class="lead">还没有看过视频。</p>'}</div></div></main>`
 
 // ---------- 日记页 ----------
 const diaryBody = `<main><div class="wrap"><h1 class="page">日记</h1><p class="lead">一条鲸鱼自己写下的日子。</p>
@@ -334,7 +356,7 @@ const stats = [
   ['近 24h 醒来', since24.length], ['发呆比例', `${idleRate}%`], ['工具失败率', `${errRate}%`]
 ]
 const days = []
-for (let i = 13; i >= 0; i -= 1) days.push(fmtDay(now - i * 86400000))
+for (let i = 13; i >= 0; i -= 1) days.push(fmtDate(now - i * 86400000))
 const perDay = new Map(days.map((d) => [d, { wakes: 0 }]))
 for (const w of wakeLog) { const k = dayKey(w.at); if (perDay.has(k)) perDay.get(k).wakes += 1 }
 const maxWakes = Math.max(1, ...days.map((d) => perDay.get(d).wakes))
@@ -360,7 +382,7 @@ const manualBody = `<main><div class="wrap"><h1 class="page">使用说明书</h1
 
 fs.mkdirSync(OUT, { recursive: true })
 fs.writeFileSync(path.join(OUT, 'style.css'), CSS)
-fs.writeFileSync(path.join(OUT, 'index.html'), page('首页', 'index.html', indexBody))
+fs.writeFileSync(path.join(OUT, 'index.html'), page('首页', 'index.html', indexBody, true))
 fs.writeFileSync(path.join(OUT, 'watch.html'), page('看片', 'watch.html', watchBody))
 fs.writeFileSync(path.join(OUT, 'diary.html'), page('日记', 'diary.html', diaryBody))
 fs.writeFileSync(path.join(OUT, 'stats.html'), page('统计', 'stats.html', statsBody))

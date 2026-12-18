@@ -1608,7 +1608,7 @@ export function apply(ctx, options = {}) {
             summary: summary.slice(0, 1600),
             ...(deepMode ? { visual: String(watched?.visual?.description ?? '').slice(0, 700) } : {}),
             ...(deepMode ? { danmaku: { total: watched?.danmaku?.total ?? 0, top: (watched?.danmaku?.top ?? []).slice(0, 6).map((item) => item.text) } } : {}),
-            comments: (watched.comments ?? []).slice(0, 3).map((row) => String(row?.text ?? '').slice(0, 120)),
+            comments: (watched.comments ?? []).slice(0, 5).map((row) => String(row?.text ?? '').slice(0, 120)),
             meme,
             ...(alreadyCommented ? { note: '这个视频之前已经评论过，不能再 bili_share_comment——换一个没评论过的' } : {})
           }
@@ -1617,7 +1617,7 @@ export function apply(ctx, options = {}) {
           const bvid = String(args.bvid ?? '').trim()
           if (!/^BV[0-9A-Za-z]{10}$/.test(bvid)) return lifeError('BAD_ARGS', 'bvid 不合法')
           if (!runBili) return lifeError('DISABLED', '没有可用的 bili CLI')
-          const limit = Math.min(20, Math.max(1, Number(args.limit) || 8))
+          const limit = Math.min(20, Math.max(1, Number(args.limit) || 10))
           const result = await runBili(['comments', bvid, '--sort', 'hot', '--ps', String(limit), '--pn', '1'])
           if (!result?.ok) return lifeError('BILI_ERROR', String(result?.message ?? '读评论失败'))
           const comments = (result.data?.events ?? [])
@@ -1940,7 +1940,8 @@ export function apply(ctx, options = {}) {
         .filter((memory) => memory.status === 'active')
         .slice(-3)
         .map((memory) => ({ type: memory.type, text: memory.text }))
-      const memes = memeContext(yuexiMemeStore.approved(20)).split('\n').filter(Boolean).slice(0, 3)
+      // 2026-12-18：不再预注入固定 3 条梗 —— 让她按视频内容/热评用 meme_search 自己查
+      const memes = []
       const base = {
         identity: config.identity,
         now,
@@ -1950,7 +1951,18 @@ export function apply(ctx, options = {}) {
         recentActions: (life.recentActions ?? []).slice(-6),
         lessons: (life.lessons ?? []).slice(-5),
         watched: life.lastWatched
-          ? { bvid: life.lastWatched.bvid, title: life.lastWatched.title, commented: (life.commentBvids ?? []).includes(life.lastWatched.bvid) }
+          ? {
+              bvid: life.lastWatched.bvid,
+              title: life.lastWatched.title,
+              category: life.lastWatched.category ?? '',
+              desc: life.lastWatched.desc ?? '',
+              summary: life.lastWatched.summary ?? '',
+              danmakuTop: (life.lastWatched.danmakuTop ?? []).slice(0, 5),
+              topComments: (life.lastWatched.topComments ?? []).map((c) => (typeof c === 'string' ? { text: c } : { text: c?.text ?? '', likes: c?.likes ?? null })),
+              watchedAt: life.lastWatched.watchedAt ?? null,
+              mode: life.lastWatched.mode ?? null,
+              commented: (life.commentBvids ?? []).includes(life.lastWatched.bvid)
+            }
           : null,
         intentions,
         memories,

@@ -10088,7 +10088,7 @@ async function watchDeep({
   if (!/^BV[0-9A-Za-z]{10}$/.test(String(bvid ?? ""))) {
     throw new BiliError("BAD_ARGUMENTS", `bvid \u4E0D\u5408\u6CD5\uFF1A${String(bvid)}`, { details: { field: "bvid" } });
   }
-  const base = await watchVideo({ bvid, cookie, visual: false, commentLimit: 5, fetchImpl });
+  const base = await watchVideo({ bvid, cookie, visual: false, commentLimit: 10, fetchImpl });
   const video = base.data.video;
   const duration = Number(video.duration) || 0;
   if (Number(maxDurationSec) > 0 && duration > Number(maxDurationSec)) {

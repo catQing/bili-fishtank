@@ -261,7 +261,7 @@ export async function watchDeep({
     throw new BiliError('BAD_ARGUMENTS', `bvid 不合法：${String(bvid)}`, { details: { field: 'bvid' } })
   }
   // 1) 基础信息（复用 light watch）
-  const base = await watchVideo({ bvid, cookie, visual: false, commentLimit: 5, fetchImpl })
+  const base = await watchVideo({ bvid, cookie, visual: false, commentLimit: 10, fetchImpl })
   const video = base.data.video
   const duration = Number(video.duration) || 0
   // 1.5) 时长门：超过 maxDurationSec 直接不看（在下载之前拦截）

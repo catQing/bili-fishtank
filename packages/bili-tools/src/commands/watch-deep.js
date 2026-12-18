@@ -253,6 +253,7 @@ export async function watchDeep({
   mediaDir = DEFAULT_MEDIA_DIR,
   keepVideo = false,
   timeoutMs = 300000,
+  maxDurationSec = 0,
   fetchImpl = fetch
 } = {}) {
   const requestId = newRequestId()
@@ -263,6 +264,10 @@ export async function watchDeep({
   const base = await watchVideo({ bvid, cookie, visual: false, commentLimit: 5, fetchImpl })
   const video = base.data.video
   const duration = Number(video.duration) || 0
+  // 1.5) 时长门：超过 maxDurationSec 直接不看（在下载之前拦截）
+  if (Number(maxDurationSec) > 0 && duration > Number(maxDurationSec)) {
+    throw new BiliError('VIDEO_TOO_LONG', `视频 ${Math.round(duration / 60)} 分钟超过 ${Math.round(Number(maxDurationSec) / 60)} 分钟，先不看了`, { details: { duration, maxDurationSec: Number(maxDurationSec) } })
+  }
   // 2) 下载（Gopeed + bilibili 扩展）
   const download = await downloadWithGopeed({ bvid, timeoutMs })
   const outDir = path.join(mediaDir, 'frames', bvid)

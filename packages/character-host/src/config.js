@@ -56,6 +56,8 @@ export const DEFAULT_CONFIG = {
   memeLearnMs: 3600000,
   lifeLoopEnabled: false,
   lifeWatchDeep: true,
+  // 超过这个时长（秒）的视频先跳过不看（bili_watch 返回 TOO_LONG）
+  lifeWatchMaxDurationSec: 300,
   lifeHeartbeatMs: 2700000,
   lifeDriveWakeEnabled: true,
   lifeNightQuiet: true,
@@ -80,6 +82,7 @@ const NUMBER_KEYS = {
   maxReplyEvents: [1, 500],
   dailyMax: [1, 10],
   browseMs: [60000, 86400000],
+  lifeWatchMaxDurationSec: [60, 3600],
   autonomousRepliesPerDay: [0, 200],
   autonomousReplyGapMs: [0, 86400000],
   memoryExtractMs: [60000, 86400000],

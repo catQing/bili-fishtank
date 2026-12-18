@@ -10081,6 +10081,7 @@ async function watchDeep({
   mediaDir = DEFAULT_MEDIA_DIR,
   keepVideo = false,
   timeoutMs = 3e5,
+  maxDurationSec = 0,
   fetchImpl = fetch
 } = {}) {
   const requestId = newRequestId();
@@ -10090,6 +10091,9 @@ async function watchDeep({
   const base = await watchVideo({ bvid, cookie, visual: false, commentLimit: 5, fetchImpl });
   const video = base.data.video;
   const duration = Number(video.duration) || 0;
+  if (Number(maxDurationSec) > 0 && duration > Number(maxDurationSec)) {
+    throw new BiliError("VIDEO_TOO_LONG", `\u89C6\u9891 ${Math.round(duration / 60)} \u5206\u949F\u8D85\u8FC7 ${Math.round(Number(maxDurationSec) / 60)} \u5206\u949F\uFF0C\u5148\u4E0D\u770B\u4E86`, { details: { duration, maxDurationSec: Number(maxDurationSec) } });
+  }
   const download = await downloadWithGopeed({ bvid, timeoutMs });
   const outDir = path3.join(mediaDir, "frames", bvid);
   fs3.mkdirSync(outDir, { recursive: true });
@@ -11467,7 +11471,8 @@ ${USAGE}`);
     outputJson(io, await watchDeep({
       bvid: positional[0],
       cookie,
-      keepVideo: flags["keep-video"] === true
+      keepVideo: flags["keep-video"] === true,
+      maxDurationSec: integerFlag(flags["max-duration"]) ?? 0
     }));
     return 0;
   }

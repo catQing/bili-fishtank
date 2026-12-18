@@ -1502,22 +1502,31 @@ export function apply(ctx, options = {}) {
             const desc = String(v.desc ?? '')
             const hay = `${title} ${desc} ${String(v.category ?? '')}`.toLowerCase()
             const score = interests.reduce((sum, word) => sum + (hay.includes(word) ? 1 : 0), 0)
+            const rawDuration = Number(v.duration ?? 0)
+            const duration = Number.isFinite(rawDuration) ? Math.round(rawDuration) : 0
+            const maxSec = Number(config.lifeWatchMaxDurationSec ?? 300)
             return {
               bvid,
               title: title.slice(0, 60),
               category: v.category,
               desc: desc.slice(0, 50),
+              duration,
+              tooLong: duration > maxSec,
               commented: (life.commentBvids ?? []).includes(bvid),
               watched: (life.watchedHistory ?? []).includes(bvid),
               score
             }
           })
-          const fresh = all.filter((item) => !item.commented)
-          const videos = (fresh.length > 0 ? fresh : all)
+          // 2026-12-18：超过 lifeWatchMaxDurationSec（默认 5 分钟）的视频先不看，直接不放进候选
+          const maxSec = Number(config.lifeWatchMaxDurationSec ?? 300)
+          const shortEnough = all.filter((item) => !item.tooLong)
+          const pool = shortEnough.length > 0 ? shortEnough : all
+          const fresh = pool.filter((item) => !item.commented)
+          const videos = (fresh.length > 0 ? fresh : pool)
             .sort((a, b) => (Number(b.score) - Number(a.score)) || (Number(a.watched) - Number(b.watched)))
             .slice(0, 6)
           noteAction('browse', `${videos.length} 条`, at)
-          return { ok: true, videos, note: 'commented=true 的已过滤掉；score 越高越合你的兴趣' }
+          return { ok: true, videos, note: `commented=true 的已过滤掉；超过 ${Math.round(maxSec / 60)} 分钟的视频先跳过不看（tooLong）；score 越高越合你的兴趣` }
         }
         case 'bili_watch': {
           const bvid = String(args.bvid ?? '').trim()
@@ -1525,8 +1534,12 @@ export function apply(ctx, options = {}) {
           if (!runBili) return lifeError('DISABLED', '没有可用的 bili CLI')
           let watched = null
           let deepMode = false
+          const maxDurationSec = Number(config.lifeWatchMaxDurationSec ?? 300)
           if (config.lifeWatchDeep !== false) {
-            const deep = await runBili(['watch-deep', bvid])
+            const deep = await runBili(['watch-deep', bvid, '--max-duration', String(maxDurationSec)])
+            if (deep?.ok === false && deep?.code === 'VIDEO_TOO_LONG') {
+              return lifeError('TOO_LONG', String(deep.message ?? '这个视频太长了，先不看了，换一个短的'))
+            }
             if (deep?.ok && deep.data?.mode === 'deep') {
               watched = deep.data
               deepMode = true
@@ -1537,6 +1550,10 @@ export function apply(ctx, options = {}) {
           if (!watched) {
             const result = await runBili(['watch', bvid, '--max-chars', '3000', '--comments', '3', '--visual', '--frames', '6'])
             if (!result?.ok || !result.data) return lifeError('BILI_ERROR', String(result?.message ?? 'watch 失败'))
+            const d = Number(result.data?.video?.duration ?? 0)
+            if (maxDurationSec > 0 && d > maxDurationSec) {
+              return lifeError('TOO_LONG', `视频 ${Math.round(d / 60)} 分钟超过 ${Math.round(maxDurationSec / 60)} 分钟，先不看了，换一个短的`)
+            }
             watched = result.data
           }
           const video = {

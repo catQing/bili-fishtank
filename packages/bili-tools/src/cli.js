@@ -233,7 +233,8 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
     outputJson(io, await watchDeep({
       bvid: positional[0],
       cookie,
-      keepVideo: flags['keep-video'] === true
+      keepVideo: flags['keep-video'] === true,
+      maxDurationSec: integerFlag(flags['max-duration']) ?? 0
     }))
     return 0
   }

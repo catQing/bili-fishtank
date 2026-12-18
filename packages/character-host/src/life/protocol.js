@@ -10,8 +10,8 @@
 export function lifeToolCatalog() {
   return [
     'bili_state — 看当前时间、驱力、今日额度、正在看的视频（无参数）',
-    'bili_browse {limit?} — 刷热门，返回若干视频（bvid/标题/分类/commented：true 表示这个视频已经评论过、不能再拿去 bili_share_comment）',
-    'bili_watch {bvid} — 看一个视频（字幕+画面+热评），它会变成"正在看的视频"',
+    'bili_browse {limit?} — 刷热门，返回若干视频（bvid/标题/分类/duration 秒/tooLong 标记/commented：true 表示这个视频已经评论过、不能再拿去 bili_share_comment）；超过 5 分钟的视频已经过滤掉',
+    'bili_watch {bvid} — 看一个视频（字幕+画面+热评），它会变成"正在看的视频"；超过 5 分钟的视频会被拒绝（TOO_LONG），换一个短的',
     'bili_comments {bvid, limit?} — 读某个视频的热门评论',
     'meme_search {text} — 查梗（梗库/梗百科/RAG 向量/近音）',
     'memory_recall {query, uid?} — 回忆相关长期记忆',
